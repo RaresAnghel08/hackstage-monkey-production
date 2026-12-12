@@ -14,9 +14,9 @@ export function Hero() {
         ships.
       </p>
       <div className="hero-actions">
-        <a className="btn btn-solid btn-lg" href="#">
-          Sign up
-        </a>
+        <Link className="btn btn-solid btn-lg" href="/become-a-model">
+          Become a model
+        </Link>
         <Link className="btn btn-outline btn-lg" href="/marketplace">
           Explore marketplace
         </Link>

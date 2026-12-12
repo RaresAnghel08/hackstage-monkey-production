@@ -21,3 +21,11 @@ captures/
 # Local tooling config and generated TypeScript build cache
 .gemini/
 *.tsbuildinfo
+
+# Copied from node_modules by apps/web/scripts/copy-mediapipe.mjs
+apps/web/public/mediapipe/
+
+
+# Playwright output
+apps/web/test-results/
+apps/web/playwright-report/
