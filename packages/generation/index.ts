@@ -1,7 +1,20 @@
+import { existsSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
+import ffmpegStatic from "ffmpeg-static";
+
+// Hosts such as Vercel have no system ffmpeg or fonts, so both ship with the app:
+// ffmpeg-static's binary (traced in apps/web/next.config.ts) and a DejaVu font for drawtext.
+const FFMPEG = process.env.FFMPEG_PATH || ffmpegStatic || "ffmpeg";
+const FONT_FILE = [
+  process.env.GENERATION_FONT_FILE,
+  join(process.cwd(), "../../packages/generation/assets/fonts/DejaVuSans.ttf"), // cwd = apps/web
+  join(process.cwd(), "packages/generation/assets/fonts/DejaVuSans.ttf"), // cwd = repo root
+].find((p): p is string => Boolean(p && existsSync(p)));
+// drawtext option value: forward slashes, escaped drive-letter colon (Windows dev machines).
+const fontOption = FONT_FILE ? `fontfile='${FONT_FILE.replace(/\\/g, "/").replace(/:/g, "\\:")}':` : "";
 
 export function provider() {
   const name = process.env.GENERATION_PROVIDER ?? "mock";
@@ -15,8 +28,9 @@ function render(input: Buffer | string, args: string[], filter: string, video: b
     const output = video
       ? ["-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]
       : ["-frames:v", "1", "-f", "image2pipe", "-vcodec", "mjpeg", "-q:v", "2"];
+    // The binary and font are traced explicitly (apps/web/next.config.ts), not by static analysis.
     const child = spawn(
-      "ffmpeg",
+      /*turbopackIgnore: true*/ FFMPEG,
       [
         "-v",
         "error",
@@ -101,7 +115,9 @@ export async function generate(source: Buffer, kind: string, prompt: string, exp
   const label = mock ? "AI preview - Simulated" : "AI generated";
   const filter =
     motion +
-    "scale=768:-2,drawtext=text='" +
+    "scale=768:-2,drawtext=" +
+    fontOption +
+    "text='" +
     label +
     "':x=24:y=h-52:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.8:boxborderw=8";
   if (!video || mock) return render(bytes, ["-f", "image2pipe"], filter, video);

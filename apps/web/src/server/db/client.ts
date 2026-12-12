@@ -1,6 +1,7 @@
 import postgres from "postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
+import { hostedRoleUrl } from "./hosted";
 
 export type Db = PostgresJsDatabase<typeof schema>;
 
@@ -9,8 +10,9 @@ export type Db = PostgresJsDatabase<typeof schema>;
  *  - DATABASE_URL          -> role web_app: accounts tables, insert-only audit, no identity_private.
  *  - IDENTITY_DATABASE_URL -> role identity_svc: the only role that can read identity_private (I-2).
  */
-function required(name: string): string {
-  const v = process.env[name];
+function required(name: "DATABASE_URL" | "IDENTITY_DATABASE_URL"): string {
+  // On Vercel the role URLs are derived from the Supabase integration's variables (./hosted.ts).
+  const v = process.env[name] ?? hostedRoleUrl(name === "DATABASE_URL" ? "web_app" : "identity_svc");
   if (!v) throw new Error(`${name} is not set. Copy apps/web/.env.example to .env.local (see README in supabase/).`);
   return v;
 }

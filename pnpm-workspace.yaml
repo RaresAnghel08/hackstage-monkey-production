@@ -3,3 +3,4 @@ packages:
   - "packages/*"
 allowBuilds:
   esbuild: true
+  ffmpeg-static: true  # downloads the ffmpeg binary for the build platform (Vercel: Linux)

@@ -5,7 +5,7 @@
   "scripts": {
     "predev": "node scripts/copy-mediapipe.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/copy-mediapipe.mjs",
+    "prebuild": "node scripts/copy-mediapipe.mjs && node scripts/vercel-db-setup.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
@@ -20,6 +20,7 @@
     "@supabase/supabase-js": "^2.120.0",
     "@types/three": "^0.187.0",
     "drizzle-orm": "^0.45.4",
+    "ffmpeg-static": "^5.3.0",
     "idb-keyval": "^6.3.0",
     "next": "^16.5.1",
     "postgres": "^4.3.0",
@@ -40,5 +41,8 @@
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
     "vitest": "^5.1.2"
+  },
+  "engines": {
+    "node": "24.x"
   }
 }
