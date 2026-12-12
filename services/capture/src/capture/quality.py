@@ -70,6 +70,8 @@ class FrameAssessment:
     exposure: Exposure
     lighting_ratio: float
     score: float
+    face_height_px: int = 0
+    yaw: float = 0.0
 
     @property
     def passed(self) -> bool:
@@ -111,4 +113,6 @@ def assess(
         exposure=exp,
         lighting_ratio=light,
         score=score,
+        face_height_px=obs.face_height_px,
+        yaw=obs.yaw,
     )

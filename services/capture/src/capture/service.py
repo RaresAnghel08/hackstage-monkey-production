@@ -31,6 +31,7 @@ from capture.package import (
     build_package,
 )
 from capture.preview import make_turntable
+from capture.quality import FrameAssessment
 from capture.selection import CoverageReport, ReferenceSelector
 from capture.session import (
     ACTIVE,
@@ -391,9 +392,11 @@ def report_to_dict(session: CaptureSession) -> dict[str, Any]:
                            "frame_id": a.frame_id, "score": round(a.score, 3)})
         else:
             reason = report.missing.get(angle) if report is not None else None
+            near = report.closest.get(angle) if report is not None else None
             angles.append({"angle": str(angle), "status": "retake" if report else "pending",
                            "reason": str(reason) if reason else None,
-                           "frame_id": None, "score": None})
+                           "frame_id": None, "score": None,
+                           "detail": None if near is None else _detail(near)})
     return {
         "capture_session_id": session.id,
         "asset_id": session.asset_id,
@@ -401,14 +404,41 @@ def report_to_dict(session: CaptureSession) -> dict[str, Any]:
         "attempts": session.attempts,
         "complete": bool(report and report.complete),
         "thresholds_version": report.thresholds_version if report else None,
+        "limits": {
+            "min_face_height_px": DEFAULT_THRESHOLDS.min_face_height_px,
+            "min_sharpness": DEFAULT_THRESHOLDS.min_sharpness,
+            "luma_range": [DEFAULT_THRESHOLDS.min_mean_luma, DEFAULT_THRESHOLDS.max_mean_luma],
+            "min_lighting_ratio": DEFAULT_THRESHOLDS.min_lighting_ratio,
+        },
         "angles": angles,
         "package_version": session.package_version,
+        "sweep": None if report is None else {
+            "frames": report.stats.frames,
+            "frames_with_face": report.stats.frames_with_face,
+            "max_yaw_left": _round(report.stats.max_yaw_left),
+            "max_yaw_right": _round(report.stats.max_yaw_right),
+        },
         "consent": None if session.consent is None else {
             "consent_id": session.consent.consent_id,
             "subject_label": session.consent.subject_label,
             "expires_at": session.consent.expires_at.isoformat(),
             "withdrawn": session.consent.withdrawn_at is not None,
         },
+    }
+
+
+def _round(v: float | None) -> float | None:
+    return None if v is None else round(v, 1)
+
+
+def _detail(a: FrameAssessment) -> dict[str, Any]:
+    """Measured values of the closest failing frame, next to the limits it missed."""
+    return {
+        "yaw": round(a.yaw, 1),
+        "face_height_px": a.face_height_px,
+        "sharpness": round(a.sharpness, 1),
+        "mean_luma": round(a.exposure.mean, 1),
+        "lighting_ratio": round(a.lighting_ratio, 2),
     }
 
 

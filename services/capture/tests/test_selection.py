@@ -54,5 +54,22 @@ def test_retake_keeps_previously_accepted_angles():
 
 
 def test_frames_between_bins_are_ignored():
-    report = select_references([observation(yaw=60)])
+    report = select_references([observation(yaw=55)])
     assert all(r is Reason.ANGLE_NOT_CAPTURED for r in report.missing.values())
+
+
+def test_sweep_stats_and_closest_failing_frame():
+    frames = [
+        observation(frame_id="front", yaw=0),
+        observation(frame_id="small34", yaw=40, face_height_px=200),
+        observation(frame_id="smaller34", yaw=45, face_height_px=150),
+        observation(frame_id="right", yaw=-48),
+        None,
+    ]
+    report = select_references(frames)
+    assert report.stats.frames == 5 and report.stats.frames_with_face == 4
+    assert (report.stats.max_yaw_left, report.stats.max_yaw_right) == (45, -48)
+    near = report.closest[Angle.THREE_QUARTER_LEFT]
+    assert near.frame_id == "small34" and near.face_height_px == 200 and near.yaw == 40
+    assert Angle.PROFILE_LEFT not in report.closest  # never reached: no closest frame
+    assert Angle.FRONT not in report.closest  # accepted angles carry no failure detail

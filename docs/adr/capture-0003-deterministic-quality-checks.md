@@ -12,6 +12,9 @@ Use simple metrics (variance of Laplacian, luminance statistics, half-face light
 - **Learned quality model:** may reject fewer good frames, but opaque reasons and needs labeled data we don't have yet.
 - **No automatic checks, human review only:** slow and does not scale past the alpha.
 
+## Revisions
+- `capture-thresholds/v2` (2026-12-12): minimum face height 400 → 260 px and profile bins from 60°, after the first webcam self-test (design.md §3.2).
+
 ## Consequences
 - Easier: unit-testable with synthetic images; reasons map directly to UI copy.
 - Harder: hand-tuned thresholds; some edge cases (glasses, beards, darker skin under poor light) need deliberate calibration to avoid biased rejects.

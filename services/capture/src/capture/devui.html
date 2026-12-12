@@ -71,6 +71,7 @@
       </div>
     </div>
     <div class="angles" id="angles"></div>
+    <div class="muted" id="sweep" style="margin-top:8px"></div>
     <div class="status" id="st-capture"></div>
   </section>
 
@@ -115,8 +116,8 @@ const REASON_RO = {
   uneven_lighting: "Lumină inegală: stai cu fața spre lumină", face_too_small: "Apropie-te de cameră",
   face_occluded: "Ține toată fața în cadru", not_neutral: "Păstrează o expresie neutră",
 };
-const CUES = [[0, "Privește drept în cameră"], [3, "Întoarce încet capul spre STÂNGA ta…"], [6.5, "…până la profil. Revino încet la centru"],
-              [9, "Întoarce încet capul spre DREAPTA ta…"], [12.5, "…până la profil. Revino încet la centru"], [15, "Gata"]];
+const CUES = [[0, "Privește drept în cameră"], [3, "Întoarce încet capul spre STÂNGA ta…"], [5.5, "…și mai mult, până vezi peretele lateral"], [7.5, "Revino încet la centru"],
+              [9, "Întoarce încet capul spre DREAPTA ta…"], [11.5, "…și mai mult, până vezi peretele lateral"], [13.5, "Revino încet la centru"], [15.5, "Gata"]];
 const st = { session: null, asset: null, version: null, statement: null, cfg: null, stream: null };
 const $ = (id) => document.getElementById(id);
 
@@ -129,12 +130,25 @@ async function api(path, opts = {}) {
 function status(id, msg, err = false) { const el = $(id); el.textContent = msg; el.className = "status" + (err ? " err" : ""); }
 function enable(id, on = true) { $(id).classList.toggle("off", !on); }
 
+function detailText(d, lim) {
+  if (!d) return "";
+  const parts = [`unghi ${Math.abs(d.yaw)}°`,
+    `față ${d.face_height_px} px${d.face_height_px < lim.min_face_height_px ? ` (min ${lim.min_face_height_px})` : ""}`,
+    `claritate ${d.sharpness}${d.sharpness < lim.min_sharpness ? ` (min ${lim.min_sharpness})` : ""}`,
+    `lumină ${d.mean_luma}`];
+  return `<div class="muted">cel mai apropiat cadru: ${parts.join(" · ")}</div>`;
+}
+
 function renderReport(rep) {
   $("angles").innerHTML = rep.angles.map(a => {
     const ok = a.status === "accepted";
     const why = ok ? `scor ${a.score}` : (REASON_RO[a.reason] || a.reason || "în așteptare");
-    return `<div class="angle ${ok ? "ok" : (a.status === "retake" ? "bad" : "")}"><b>${ANGLE_RO[a.angle]}</b>${ok ? "✓ " : ""}${why}</div>`;
+    return `<div class="angle ${ok ? "ok" : (a.status === "retake" ? "bad" : "")}"><b>${ANGLE_RO[a.angle]}</b>${ok ? "✓ " : ""}${why}${ok ? "" : detailText(a.detail, rep.limits)}</div>`;
   }).join("");
+  const sw = rep.sweep;
+  $("sweep").textContent = !sw ? "" : sw.frames_with_face === 0
+    ? `Fața nu a fost detectată în niciun cadru din ${sw.frames}.`
+    : `Fața detectată în ${sw.frames_with_face} din ${sw.frames} cadre · rotire maximă: stânga ${Math.max(0, sw.max_yaw_left)}°, dreapta ${Math.max(0, -sw.max_yaw_right)}° · ¾ = 25–50°, profil = 60–100°`;
   if (rep.complete) {
     status("st-capture", "Toate unghiurile sunt acceptate.");
     enable("s-package");

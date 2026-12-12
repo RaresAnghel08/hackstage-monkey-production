@@ -10,8 +10,9 @@ YAW_BINS: dict[Angle, tuple[float, float]] = {
     Angle.FRONT: (-10.0, 10.0),
     Angle.THREE_QUARTER_LEFT: (25.0, 50.0),
     Angle.THREE_QUARTER_RIGHT: (-50.0, -25.0),
-    Angle.PROFILE_LEFT: (70.0, 100.0),
-    Angle.PROFILE_RIGHT: (-100.0, -70.0),
+    # Profile starts at 60: the landmarker often loses a face turned further than ~75.
+    Angle.PROFILE_LEFT: (60.0, 100.0),
+    Angle.PROFILE_RIGHT: (-100.0, -60.0),
 }
 
 TARGET_YAW: dict[Angle, float] = {a: (lo + hi) / 2 for a, (lo, hi) in YAW_BINS.items()}

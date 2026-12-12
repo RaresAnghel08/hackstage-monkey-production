@@ -12,7 +12,7 @@ from conftest import ScriptedAnalyzer, frame_rgb, scripted_factory, write_video
 
 T0 = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
 LEFT_HALF = [0, 0, 37, 37, 85, 85, None, 15]  # 15 is between bins: ignored
-RIGHT_HALF = [-37, -85, -60, None]
+RIGHT_HALF = [-37, -85, -55, None]  # -55 is between bins
 ALL = [0, 37, -37, 85, -85]
 
 
@@ -170,3 +170,16 @@ def test_unsupported_upload_type(tmp_path):
     s = svc.create_session("fictional", "guided_video")
     with pytest.raises(IngestError):
         svc.analyze_video_stream(s.id, io.BytesIO(b"x"), "clip.exe")
+
+
+def test_report_explains_failures(tmp_path, clip):
+    svc = make_service(tmp_path, [0, 30, 52, -40])
+    s = svc.create_session("fictional", "guided_video")
+    svc.analyze_video_file(s.id, clip)
+    rep = svc.report(s.id)
+    assert rep["sweep"]["max_yaw_left"] == 52 and rep["sweep"]["max_yaw_right"] == -40
+    assert rep["sweep"]["frames_with_face"] == 4 and rep["sweep"]["frames"] == 10
+    assert rep["limits"]["min_face_height_px"] == 260
+    by_angle = {a["angle"]: a for a in rep["angles"]}
+    assert by_angle["profile_left"]["reason"] == "angle_not_captured"
+    assert by_angle["profile_left"]["detail"] is None

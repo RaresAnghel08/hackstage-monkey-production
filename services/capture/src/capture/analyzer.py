@@ -108,6 +108,11 @@ class MediaPipeFaceAnalyzer:
             num_faces=1,
             output_face_blendshapes=True,
             output_facial_transformation_matrixes=True,
+            # Lower than MediaPipe's 0.5 defaults so a face turning toward profile stays
+            # tracked; the quality checks still reject bad frames.
+            min_face_detection_confidence=0.3,
+            min_face_presence_confidence=0.3,
+            min_tracking_confidence=0.3,
         )
         self._landmarker = vision.FaceLandmarker.create_from_options(options)
         self._last_ts = -1

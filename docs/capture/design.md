@@ -80,7 +80,7 @@ Pose comes from MediaPipe Face Landmarker's facial transformation matrix (Apache
 | --- | --- | --- | --- |
 | front | −10 … +10 | ±15 | ±20 |
 | three_quarter_left / right | +25 … +50 / −50 … −25 | ±15 | ±20 |
-| profile_left / right | +70 … +100 / −100 … −70 | ±15 | ±20 |
+| profile_left / right | +60 … +100 / −100 … −60 | ±15 | ±20 |
 
 Frames between bins are discarded, not forced into the nearest bin.
 
@@ -95,11 +95,13 @@ All checks run on the face crop, are deterministic, and return a named reason th
 | Sharpness | Variance of Laplacian on grayscale face crop | ≥ 100 | "Too blurry, turn more slowly" |
 | Exposure | Mean luminance; share of clipped pixels | 70–190; ≤ 5 % at either end | "Too dark" / "Too bright" |
 | Even lighting | Luminance ratio of darker / brighter face half (front and ¾ only) | ≥ 0.6 | "Light is uneven, face a window or lamp" |
-| Face size | Face box height in pixels | ≥ 400 | "Move closer" |
+| Face size | Face box height in pixels | ≥ 260 | "Move closer" |
 | Framing / occlusion | Share of face landmarks inside the frame | ≥ 0.8 | "Keep your whole face in view" |
 | Neutral expression | Blendshapes `jawOpen`, `mouthSmileLeft/Right` | each ≤ 0.3 | "Keep a neutral expression" |
 
 These numbers are starting points. The alpha calibrates them against human labels (test plan §4).
+
+**v2 (2026-12-12, first webcam self-test):** face size 400 → 260 px, because a laptop webcam failed both ¾ views on size alone while normalization needs only about 150 px. Profile bins start at 60° instead of 70°, and MediaPipe detection/tracking confidence drops from 0.5 to 0.3, so a face turning toward profile stays tracked. Every report now includes the sweep (frames with a face, maximum yaw each way) and the measured values of the closest failing frame per angle, so a failed angle says whether to turn further, move closer or slow down.
 
 **Known gap:** MediaPipe Face Landmarker always predicts a full mesh and does not report true occlusion (a hand, mask or hair over the face). The framing check only catches faces cut off by the frame edge. A dedicated occlusion check, or human review of the private preview, covers this until then.
 
