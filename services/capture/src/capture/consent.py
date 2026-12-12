@@ -12,9 +12,9 @@ from datetime import datetime, timedelta
 
 from capture.ids import new_id
 
-STATEMENT_VERSION = "hackstage-demo-consent/v1"
+STATEMENT_VERSION = "hackstage-demo-consent/v2"  # v2: product renamed to Statueto (ADR-0006)
 STATEMENT_TEXT = (
-    "Accept ca Artificial Faces să-mi înregistreze fața acum, la Hackstage, ca să creeze "
+    "Accept ca Statueto să-mi înregistreze fața acum, la Hackstage, ca să creeze "
     "imagini de referință și un preview privat, să genereze imagini AI cu mine doar pentru "
     "acest demo și să le arate pe ecran în timpul prezentării. Pentru generare, o singură "
     "imagine de referință este trimisă furnizorului de generare (Higgsfield). Imaginile "

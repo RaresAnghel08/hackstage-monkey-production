@@ -8,7 +8,7 @@ For the Hackstage demo the team wants a juror to scan their own face on stage. H
 ## Decision
 Add `DEMO_CONSENT_MODE` (default off). When on, a `real_creator` session can be created only with a **consent record** built from what the person accepted on the device:
 
-- the exact statement `hackstage-demo-consent/v1` (text in `capture/consent.py`, served by `GET /consent-statement`), stored by version and SHA-256;
+- the exact statement `hackstage-demo-consent/v2` (text in `capture/consent.py`, served by `GET /consent-statement`), stored by version and SHA-256;
 - all four scopes: `capture`, `private_preview`, `demo_generation`, `stage_display`;
 - `organizer_exception_ref`, a pointer to the organizers' written confirmation of the Article 9.2 exception;
 - a pseudonymous `subject_label` (for example "Jurat 1"), not a legal name;

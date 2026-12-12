@@ -1,7 +1,7 @@
 [project]
 name = "capture"
 version = "0.1.0"
-description = "Artificial Faces capture service: face scan -> identity package (architecture.md §4)"
+description = "Statueto capture service: face scan -> identity package (architecture.md §4)"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.1",

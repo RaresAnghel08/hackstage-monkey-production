@@ -129,7 +129,7 @@ def create_app(
         ):
             raise HTTPException(status_code=401, detail="unauthorized")
 
-    app = FastAPI(title="Artificial Faces capture", dependencies=[Depends(require_token)])
+    app = FastAPI(title="Statueto capture", dependencies=[Depends(require_token)])
     install_error_handlers(app)
 
     @app.get("/consent-statement")

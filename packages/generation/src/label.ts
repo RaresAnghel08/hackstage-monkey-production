@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-export const AI_LABEL = "AI-generated · Artificial Faces";
+export const AI_LABEL = "AI-generated · Statueto";
 
 /** Burn a visible AI label into the image (architecture.md I-9). Returns PNG bytes. */
 export async function labelImage(input: Buffer, text: string = AI_LABEL): Promise<Buffer> {
