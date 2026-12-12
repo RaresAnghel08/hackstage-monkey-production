@@ -14,15 +14,7 @@ export function FaceCarousel() {
   const columns = dealIntoColumns(LANDING_FACES, COLUMNS);
 
   return (
-    <section className="library" id="library" aria-labelledby="library-title">
-      <div className="library-head">
-        <h2 id="library-title" className="eyebrow">
-          The library
-        </h2>
-        <p className="library-note">
-          Every portrait on this page is AI-generated and fictional.
-        </p>
-      </div>
+    <section className="library" id="library" aria-label="Portrait library">
       <div className="face-columns">
         {columns.map((faces, columnIndex) => (
           <div className="face-column" data-col={columnIndex + 1} key={columnIndex}>

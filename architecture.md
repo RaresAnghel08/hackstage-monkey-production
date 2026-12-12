@@ -85,6 +85,7 @@ Owners map to the Hackstage work split in soul.md. One module, one owner; a modu
 | **marketplace** | `apps/web/src/server/marketplace/` | Listings, search, controlled vocabulary, shortlists. | Marketplace and licensing |
 | **licensing** | `apps/web/src/server/licensing/` | Requests, drafts, approvals, licenses, export manifests, certificates, withdrawal handling, ledger. | Marketplace and licensing |
 | **policy** | `packages/policy/` | The single place that answers `canPublish`, `canRequest`, `canDraft`, `canExport`. Pure functions, no I/O. | Marketplace and licensing |
+| **accounts** | `apps/web/src/server/accounts/` | Sign-up, sign-in, sessions, account types (creator, brand), onboarding state machines, consent and verification status, brand workspace and members. Owner to be confirmed. | **TBD** (Marketplace and licensing or Interface) |
 | **web** | `apps/web/` | Creator and brand entry points, capture steps UI, brand search, mobile approval, QR verification page. | Interface |
 | **contracts** | `contracts/` | JSON Schemas and event definitions shared across modules. | Shared; changes need review from every affected owner |
 | **demo** | `demo/` | Seed data (fictional profiles), rehearsal scripts, fallback media, timings. | Demo and evidence |
@@ -99,7 +100,7 @@ Use these unless an ADR replaces one.
 | --- | --- | --- |
 | Web app (both entry points + QR page) | **Next.js (App Router) + TypeScript (strict)** | One deployable for creator, brand and public pages; server actions for the API surface. |
 | Capture and 3D | **Python 3.12 service** (`services/capture`), FastAPI for the HTTP surface, NumPy / OpenCV / MediaPipe for vision | The computer-vision and reconstruction ecosystem is Python. Isolated from the web app so heavy jobs never block requests. |
-| Database | **PostgreSQL**, schemas `marketplace`, `licensing`, `identity_private`, `audit` | Relational rights data; schema-level grants enforce I-2 and I-12. |
+| Database | **PostgreSQL**, schemas `accounts`, `marketplace`, `licensing`, `identity_private`, `audit` (Supabase Postgres; local dev uses the Supabase CLI in Docker, ADR-0008) | Relational rights data; schema-level grants enforce I-2 and I-12. |
 | Object storage | **S3-compatible**, separate buckets per data class (section 9) | Signed, expiring, recipient-scoped URLs (I-6). Local disk adapter for dev. |
 | Jobs and events | **Postgres outbox + job table** (no broker for v1) | Enough for demo and alpha volume; transactional with the state change. Revisit at the first sustained backlog. |
 | Signing | **Ed25519** for export manifests and certificates | Small keys, fast verification on the QR page. |
@@ -273,6 +274,9 @@ ADRs live in `docs/adr/` using the template there. Accepted decisions summarized
 | 0004 | Separate identity-private storage and credentials from marketplace (I-2) | Accepted |
 | 0005 | One pure `policy` package for all permission checks | Accepted |
 | 0006 | Product name is Statueto; the landing page uses labeled fictional synthetic portraits | Accepted |
+| 0008 | Supabase Auth and Postgres for accounts and onboarding; two real DB roles enforce I-2 and I-12 (0007 is on the unmerged PR #3) | Accepted |
+| 0009 | Three-photo face capture in the browser (front, left and right at 45–60°) on MediaPipe Face Landmarker, glasses as a dismissible hint | Accepted |
+| 0010 | Progressive onboarding: sign-up is the only wall; milestones (capture, publish, request, commercial) gate actions; private profile pages | Accepted |
 
 Capture-specific ADRs (reconstruction backend, capture modality, quality thresholds) are owned by the capture module and live in `docs/adr/` with the `capture-` prefix.
 

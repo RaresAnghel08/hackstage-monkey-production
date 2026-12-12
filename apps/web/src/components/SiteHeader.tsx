@@ -22,12 +22,12 @@ export function SiteHeader() {
         ))}
       </nav>
       <div className="site-actions">
-        <a className="btn btn-outline" href="#">
-          Contact us
-        </a>
-        <a className="btn btn-solid" href="#">
+        <Link className="btn btn-outline" href="/become-a-model">
+          Become a model
+        </Link>
+        <Link className="btn btn-solid" href="/signin">
           Log in
-        </a>
+        </Link>
       </div>
     </header>
   );

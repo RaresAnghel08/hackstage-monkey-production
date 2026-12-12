@@ -192,6 +192,13 @@ Canonical icon map. Use these for these meanings everywhere:
 | Search | `Search` |
 | Shortlist, save | `Bookmark` |
 | Like | `Heart` |
+| Glasses (capture tip) | `Glasses` |
+| Lighting (capture tip) | `Sun` |
+| Retake | `RotateCcw` |
+| Delete | `Trash2` |
+| Privacy, stays on device | `ShieldCheck` |
+| Social link, website or LinkedIn | `Link` |
+| Add | `Plus` |
 | Location, country | `MapPin` |
 | Followers, audience | `Users` |
 | Send prompt | `ArrowUp` |
@@ -240,6 +247,8 @@ Hover: every button (all variants, icon buttons included) takes a random `-200` 
 **Cards:** `--surface`, 1px `--border` (selected: `-100` tint of the view's hue with a 1px `-200` border), `--radius-card`, 20px to 24px padding. No shadow. Media cards put the image first, full bleed to the radius, text below.
 
 **Inputs:** 44px high, `--surface`, 1px `--border`, pill radius for single-line fields in toolbars and search, `--radius-card-sm` for textareas and selects. Placeholder `--fg-subtle`. Error: border `--status-danger`, icon, and message below in danger text.
+
+Account forms cap their field column at 320px and use 12px horizontal input padding. Keep the 44px input height on small screens.
 
 **Navigation:** 4rem top bar on `--bg`, black wordmark left, links in Body at `--fg`, Log in secondary pill and Sign up primary pill right. Mobile: collapses to a menu icon button and a full-screen sheet.
 
@@ -297,3 +306,7 @@ Examples of the voice, from the reference: "Bringing technology to life." "Deplo
 4. Simulated and denied states are labeled.
 5. Checked at 1440px and 390px.
 6. If you added a token, an icon meaning or a component variant, you updated this file in the same PR.
+
+## Brand logos
+
+Social platform logos (Instagram, TikTok, YouTube and others) are the only non-lucide marks. They come from `simple-icons` (CC0), render in `--ink` on a pastel tile, and appear only next to a link to that platform. Never recolor them in brand colors or use them as decoration.
