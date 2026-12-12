@@ -45,6 +45,8 @@ log = logging.getLogger(__name__)
 DEFAULT_TOOLS_DIR = Path(__file__).resolve().parents[2] / "tools"
 MAX_SIDE = 1600  # long side of frames handed to COLMAP; detail vs. CPU time
 DEFAULT_FRAMES = 72
+MAX_BLACK_TEXTURE = 0.05  # share of near-black texels in the used atlas before falling back
+EMPTY_TEXEL = (255, 127, 39)  # OpenMVS --empty-color default 16744231: unused atlas space
 
 # MediaPipe selfie_multiclass_256x256 categories.
 HAIR, BODY_SKIN, FACE_SKIN, CLOTHES, OTHERS = 1, 2, 3, 4, 5
@@ -153,13 +155,9 @@ class HeadMasker:
         self._seg.close()
 
 
-def write_masked(
-    frames: list[NDArray[np.uint8]], masker: HeadMasker, images: Path, masks: Path, originals: Path
-) -> int:
-    """Writes frame_NNN.jpg with a black background, the COLMAP mask (frame_NNN.jpg.png) and the
-    unmasked frame. Geometry uses the masked frames; texturing uses the originals, because
-    OpenMVS's seam leveling bleeds the black background into the texture at the silhouette."""
-    for d in (images, masks, originals):
+def write_masked(frames: list[NDArray[np.uint8]], masker: HeadMasker, images: Path, masks: Path) -> int:
+    """Writes frame_NNN.jpg with a black background plus COLMAP masks (frame_NNN.jpg.png)."""
+    for d in (images, masks):
         d.mkdir(parents=True, exist_ok=True)
     kept = 0
     for frame in frames:
@@ -170,7 +168,6 @@ def write_masked(
         cut = (frame * (m[..., None] > 0)).astype(np.uint8)
         Image.fromarray(cut).save(images / name, quality=95)
         Image.fromarray(m).save(masks / f"{name}.png")
-        Image.fromarray(frame).save(originals / name, quality=95)
         kept += 1
     return kept
 
@@ -265,12 +262,6 @@ def reconstruct(work: Path, tools: Tools, progress: Progress = lambda _: None, t
         raise ScanError("Only a few frames lined up. Turn more slowly, with even light and a plain background.")
     stage("undistort", [c, "image_undistorter", "--image_path", images, "--input_path", model,
                         "--output_path", dense, "--output_type", "COLMAP", "--max_image_size", str(MAX_SIDE)], 1200)
-    originals = work / "originals"
-    if originals.is_dir():  # same cameras, unmasked pixels, for texturing only
-        stage("undistort", [c, "image_undistorter", "--image_path", originals, "--input_path", model,
-                            "--output_path", work / "dense_tex", "--output_type", "COLMAP",
-                            "--max_image_size", str(MAX_SIDE)], 1200)
-
     mvs = tools.mvs
     stage("import", [mvs("InterfaceCOLMAP"), "-i", dense, "-o", work / "scene.mvs",
                      "--image-folder", dense / "images"], 600)
@@ -278,20 +269,36 @@ def reconstruct(work: Path, tools: Tools, progress: Progress = lambda _: None, t
                     "--resolution-level", "1", "--max-threads", str(threads)], 5400)
     stage("mesh", [mvs("ReconstructMesh"), "-i", "scene_dense.mvs", "-p", "scene_dense.ply",
                    "-o", "scene_dense_mesh.ply", "--max-threads", str(threads)], 3600)
-    tex_images = work / "dense_tex" / "images"
-    if tex_images.is_dir():
-        for src in tex_images.glob("*.jpg"):
-            shutil.copyfile(src, dense / "images" / src.name)
-    stage("texture", [mvs("TextureMesh"), "-i", "scene_dense.mvs", "-m", "scene_dense_mesh.ply",
-                      "-o", "head.glb", "--export-type", "glb", "--max-threads", str(threads)], 3600)
-    out = work / "head.glb"
-    if not out.is_file():
-        found = sorted(work.glob("head*.glb"))
-        if not found:
-            raise ScanError("Texturing finished without a GLB.")
-        out = found[0]
+    texture: list[str | Path] = [mvs("TextureMesh"), "-i", "scene_dense.mvs", "-m", "scene_dense_mesh.ply",
+               "--export-type", "glb", "--max-threads", str(threads)]
+    stage("texture", [*texture, "-o", "head.glb"], 3600)
+    out = _textured(work, "head")
+    # Seam leveling evens out light between views, but on some meshes OpenMVS's solver blacks out
+    # the inside of most texture patches. Check the atlas; if it went dark, texture without it.
+    if _black_share(work, "head") > MAX_BLACK_TEXTURE:
+        stage("texture_flat", [*texture, "-o", "head_flat.glb",
+                               "--global-seam-leveling", "0", "--local-seam-leveling", "0"], 3600)
+        out = _textured(work, "head_flat")
     glb = embed_external_images(out.read_bytes(), out.parent)
     return ScanResult(glb=glb, frames_used=n, images_registered=registered, stages=stages)
+
+
+def _textured(work: Path, stem: str) -> Path:
+    out = work / f"{stem}.glb"
+    if not out.is_file():
+        raise ScanError("Texturing finished without a GLB.")
+    return out
+
+
+def _black_share(work: Path, stem: str) -> float:
+    """Share of near-black texels among the atlas texels OpenMVS actually used."""
+    used = black = 0
+    for png in sorted(work.glob(f"{stem}_*.png")):
+        a = np.asarray(Image.open(png).convert("RGB"), dtype=np.int16)
+        in_use = np.abs(a - np.array(EMPTY_TEXEL)).sum(-1) > 30
+        used += int(in_use.sum())
+        black += int(((a.sum(-1) < 30) & in_use).sum())
+    return black / used if used else 0.0
 
 
 def embed_external_images(glb: bytes, base: Path) -> bytes:
@@ -419,7 +426,7 @@ def run_scan(
         job.stage = "masks"
         masker = HeadMasker(segmenter)
         try:
-            kept = write_masked(picked, masker, work / "images", work / "masks", work / "originals")
+            kept = write_masked(picked, masker, work / "images", work / "masks")
         finally:
             masker.close()
         del picked
