@@ -18,6 +18,18 @@ __pycache__/
 captures/
 *.raw.mp4
 
+# Python build and test artifacts
+*.egg-info/
+.coverage
+htmlcov/
+
+# Capture: local model and dev storage
+services/capture/models/*.task
+.capture-data/
+
+# Generation drafts (private, local only)
+packages/generation/.drafts/
+
 # Local tooling config and generated TypeScript build cache
 .gemini/
 *.tsbuildinfo

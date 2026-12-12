@@ -7,6 +7,8 @@
     "build": "pnpm --filter @statueto/web build",
     "lint": "pnpm --filter @statueto/web lint",
     "typecheck": "pnpm --filter @statueto/web typecheck",
-    "test": "pnpm --filter @statueto/web test"
+    "test": "pnpm --filter @statueto/web test",
+    "generation:dev": "pnpm --filter @statueto/generation dev",
+    "generation:test": "pnpm --filter @statueto/generation test"
   }
 }
