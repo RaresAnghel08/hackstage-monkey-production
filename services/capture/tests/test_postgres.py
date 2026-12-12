@@ -5,6 +5,7 @@ for example postgresql://postgres@127.0.0.1:5432/postgres. Each test gets a fres
 """
 
 import os
+import time
 import uuid
 from datetime import timedelta
 
@@ -80,7 +81,7 @@ def clip(tmp_path):
 def test_migrations_are_idempotent(db_url):
     database = PostgresDatabase(db_url)
     try:
-        assert database.migrate() == ["0001_identity_private.sql"]
+        assert database.migrate() == ["0001_identity_private.sql", "0002_outbox_feed.sql"]
         assert database.migrate() == []
     finally:
         database.close()
@@ -295,3 +296,61 @@ def test_consent_expiring_during_analysis_restores_state(db, tmp_path):
     assert svc.sessions.get(s.id).state is SessionState.CREATED
     assert svc.purge() == [s.id]  # and the purge erases the expired asset
     assert raw_files(tmp_path) == []
+
+
+def visible(outbox, count, after=0, timeout=15.0):
+    """The feed hides rows newer than the oldest running transaction in the whole cluster,
+    so another test run on the same server can delay (never drop) events: wait for them."""
+    deadline = time.monotonic() + timeout
+    while True:
+        events = outbox.after(after, 100)
+        if len(events) >= count or time.monotonic() > deadline:
+            return events
+        time.sleep(0.05)
+
+
+def test_feed_reads_committed_events_in_order(db, db_url):
+    outbox = PostgresOutbox(db)
+    stream = outbox.stream_id()
+    assert stream.startswith("pg:")
+    outbox.emit("test.event", {"i": 0}, T0)
+
+    # An open transaction holding an earlier seq hides every later row until it commits.
+    with psycopg.connect(db_url, autocommit=False) as other:
+        other.execute(
+            "INSERT INTO identity_private.outbox (event_id, type, occurred_at, payload)"
+            " VALUES ('slow', 'test.event', now(), '{\"i\": 1}')"
+        )
+        outbox.emit("test.event", {"i": 2}, T0)
+        assert [e.payload["i"] for e in outbox.after(0, 10)] in ([], [0])
+        other.commit()
+
+    events = visible(outbox, 3)
+    assert [e.payload["i"] for e in events] == [0, 1, 2]
+    assert [e.seq for e in events] == sorted(e.seq for e in events)
+    assert [e.payload["i"] for e in outbox.after(events[0].seq, 1)] == [1]
+    assert outbox.after(events[-1].seq, 10) == []
+    assert outbox.stream_id() == stream
+    # The push relay's bookkeeping does not affect the feed.
+    outbox.relay(lambda e: None)
+    assert len(visible(outbox, 3)) == 3
+
+
+def test_feed_endpoint_on_postgres(db, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from capture.api import create_app
+
+    svc = pg_service(db, tmp_path, ALL)
+    s = svc.create_session("fictional", "generated")
+    svc.analyze_photos(s.id, [png_bytes()] * 5)
+    svc.build_package(s.id)
+    svc.erase_asset(s.asset_id, "test")
+    expected = len(visible(svc.outbox, 5))
+    token = "test-token-0123456789"
+    page = TestClient(create_app(svc, token)).get(
+        "/events?after=0", headers={"X-Internal-Token": token}
+    ).json()
+    assert len(page["events"]) == expected
+    assert [e["type"] for e in page["events"]][-1] == "identity.asset.erased"
+    assert page["next_after"] == page["events"][-1]["seq"]

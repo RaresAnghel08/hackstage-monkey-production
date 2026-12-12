@@ -9,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
@@ -31,6 +31,7 @@ from capture.storage import StorageError
 
 MAX_PHOTOS = 12
 MAX_PHOTO_BYTES = 25 * 1024 * 1024
+MAX_EVENTS_PAGE = 500
 
 
 class ConsentIn(BaseModel):
@@ -110,6 +111,24 @@ def analyze_uploads(
     return report_to_dict(service.sessions.get(session_id))
 
 
+def events_page(service: CaptureService, after: int, limit: int) -> dict[str, Any]:
+    """One page of the outbox pull feed, oldest first (architecture.md §7.2).
+
+    Consumers keep `next_after` as their cursor and dedupe on `event_id`. When `stream_id`
+    changes, the sequence restarted and the consumer reads again from 0.
+    """
+    events = service.outbox.after(after, limit)
+    return {
+        "stream_id": service.outbox.stream_id(),
+        "events": [
+            {"seq": e.seq, "event_id": e.event_id, "type": e.type,
+             "occurred_at": e.occurred_at, "payload": e.payload}
+            for e in events
+        ],
+        "next_after": events[-1].seq if events else after,
+    }
+
+
 def consent_statement_dict() -> dict[str, Any]:
     return {"version": STATEMENT_VERSION, "sha256": STATEMENT_SHA256,
             "text": STATEMENT_TEXT, "required_scopes": sorted(REQUIRED_SCOPES)}
@@ -163,6 +182,14 @@ def create_app(
     @app.get("/identity-packages/{asset_id}/versions/{version}")
     def get_package(asset_id: str, version: int) -> dict[str, Any]:
         return service.packages.get(asset_id, version)
+
+    @app.get("/events")
+    def events(
+        after: Annotated[int, Query(ge=0)] = 0,
+        limit: Annotated[int, Query(ge=1, le=MAX_EVENTS_PAGE)] = 100,
+    ) -> dict[str, Any]:
+        """Outbox pull feed for other modules (generation erases drafts from it)."""
+        return events_page(service, after, limit)
 
     @app.get("/identity-assets/{asset_id}/status")
     def asset_status(asset_id: str) -> dict[str, Any]:

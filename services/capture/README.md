@@ -67,7 +67,13 @@ Without `CAPTURE_DATABASE_URL`, sessions and packages live in memory and the sto
 $env:CAPTURE_DATABASE_URL = "postgresql://capture@localhost:5432/statueto"; .venv\Scripts\python -m capture.cli migrate
 ```
 
-Each state change and the outbox event that announces it commit in one transaction. `PostgresOutbox.relay(deliver)` hands pending events to a consumer at least once, in order; nothing consumes them yet, so they stay pending.
+Each state change and the outbox event that announces it commit in one transaction.
+
+### Events
+
+Other modules read the outbox through the pull feed `GET /events?after=<seq>&limit=<n>` (internal token, `limit` ≤ 500). It returns events in `seq` order with `next_after` (the consumer's next cursor) and `stream_id`; when `stream_id` changes (a new in-memory process or a recreated database), `seq` restarted and the consumer reads again from 0. Consumers dedupe on `event_id` (architecture.md §7.2). On Postgres the feed hides events written by a transaction that is not older than every running one, so a cursor can never skip an earlier `seq` that commits late (migration `0002_outbox_feed.sql`).
+
+The feed ignores `delivered_at`: that column and `attempts` belong to the push relay `PostgresOutbox.relay(deliver)`, kept for a future push consumer. The generation module is the first feed consumer: it erases its local drafts on `identity.asset.erased`.
 
 ## Test
 
@@ -86,7 +92,7 @@ The MediaPipe integration tests run once the model is downloaded (on Linux they 
 ## Not built yet
 
 - Job table with leases (ADR-0003): analysis still runs inside the HTTP request.
-- A consumer for the outbox relay, and the insert-only `audit` schema (I-12).
+- The insert-only `audit` schema (I-12). Web and marketplace do not consume the event feed yet.
 - A real identity verifier for real creators (liveness + face compare via a vetted provider).
 - 3D reconstruction backends and the evaluation harness (ADR capture-0002).
 - Browser-side capture UI with live guidance (owned by the web module, uses the same pose convention).

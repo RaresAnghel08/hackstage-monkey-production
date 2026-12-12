@@ -343,37 +343,71 @@ class PostgresPackageStore:
 
 
 class PostgresOutbox:
-    """Events are inserted with the state change; `relay` delivers them at least once."""
+    """Events are inserted with the state change and read in two ways.
+
+    - Pull feed (`after`): consumers read every event in `seq` order and keep their own
+      cursor. It ignores `delivered_at`, so any number of consumers can read the same stream.
+    - Push relay (`relay`): hands pending events to one callable and records `delivered_at`
+      and `attempts`; that bookkeeping describes the push relay only.
+    """
 
     def __init__(self, db: PostgresDatabase) -> None:
         self._db = db
 
     def emit(self, type_: str, payload: dict[str, Any], now: datetime | None = None) -> Event:
-        event = Event(
-            event_id=uuid.uuid4().hex, type=type_, occurred_at=_ts(now or datetime.now(UTC)),
-            payload=payload,
-        )
+        event_id = uuid.uuid4().hex
+        occurred_at = _ts(now or datetime.now(UTC))
         with self._db.connection() as conn:
-            conn.execute(
+            row = conn.execute(
                 f"""INSERT INTO {SCHEMA}.outbox (event_id, type, occurred_at, payload)
-                    VALUES (%s, %s, %s, %s)""",
-                (event.event_id, event.type, event.occurred_at, Jsonb(event.payload)),
-            )
-        return event
+                    VALUES (%s, %s, %s, %s) RETURNING seq""",
+                (event_id, type_, occurred_at, Jsonb(payload)),
+            ).fetchone()
+        assert row is not None
+        return Event(event_id=event_id, type=type_, occurred_at=occurred_at, payload=payload,
+                     seq=row["seq"])
 
     def of_type(self, type_: str) -> list[Event]:
         with self._db.connection() as conn:
             rows = conn.execute(
-                f"""SELECT event_id, type, occurred_at, payload FROM {SCHEMA}.outbox
+                f"""SELECT seq, event_id, type, occurred_at, payload FROM {SCHEMA}.outbox
                     WHERE type = %s ORDER BY seq""",
                 (type_,),
             ).fetchall()
         return [_event(r) for r in rows]
 
+    def after(self, seq: int, limit: int) -> list[Event]:
+        """Committed events above `seq`, oldest first.
+
+        `seq` values are taken at insert but transactions commit in any order, so a reader
+        could see 5 before 4 commits and move its cursor past 4. Rows written by a
+        transaction that is not older than every running one stay hidden until it is.
+        """
+        with self._db.connection() as conn:
+            rows = conn.execute(
+                f"""SELECT seq, event_id, type, occurred_at, payload FROM {SCHEMA}.outbox
+                    WHERE seq > %s AND txid < pg_snapshot_xmin(pg_current_snapshot())
+                    ORDER BY seq LIMIT %s""",
+                (seq, limit),
+            ).fetchall()
+        return [_event(r) for r in rows]
+
+    def stream_id(self) -> str:
+        """Changes when the schema is recreated, which restarts `seq`."""
+        with self._db.connection() as conn:
+            row = conn.execute(
+                "SELECT current_database() || ':' || oid::text AS stream"
+                " FROM pg_namespace WHERE nspname = %s",
+                (SCHEMA,),
+            ).fetchone()
+        if row is None:
+            raise RuntimeError(f"schema {SCHEMA} is missing; run the migrations")
+        return f"pg:{row['stream']}"
+
     def pending(self) -> list[Event]:
         with self._db.connection() as conn:
             rows = conn.execute(
-                f"""SELECT event_id, type, occurred_at, payload FROM {SCHEMA}.outbox
+                f"""SELECT seq, event_id, type, occurred_at, payload FROM {SCHEMA}.outbox
                     WHERE delivered_at IS NULL ORDER BY seq"""
             ).fetchall()
         return [_event(r) for r in rows]
@@ -414,5 +448,5 @@ class PostgresOutbox:
 def _event(r: DictRow) -> Event:
     return Event(
         event_id=r["event_id"], type=r["type"], occurred_at=_ts(r["occurred_at"]),
-        payload=dict(r["payload"]),
+        payload=dict(r["payload"]), seq=r["seq"],
     )

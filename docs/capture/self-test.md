@@ -35,7 +35,7 @@ $env:HF_KEY = "<KEY_ID:KEY_SECRET>"; pwsh -File scripts\self-test.ps1 -Provider 
 2. **Filmare:** start the camera, record 16 s and follow the cues (straight, slowly to your left until profile, back, slowly to your right until profile, back). Or upload a phone clip / five photos. Retake until all five angles are green; accepted angles are kept.
 3. **Pachet:** builds the package and shows the turntable and five references.
 4. **Generare:** prompt, format, resolution. Images come back with a visible AI label and are stored only under `packages/generation/.drafts/`.
-5. **Șterge tot:** withdraws consent and erases frames, references, package and local drafts.
+5. **Șterge tot:** withdraws consent and erases frames, references, package and local drafts. The page also asks generation to delete the drafts directly; independently, generation's event consumer deletes them within `GENERATION_EVENT_POLL_MS` (5 s) of capture's `identity.asset.erased`, which also covers consent expiry.
 
 Stopping the script (Ctrl+C) also deletes all local data, because the self-test runs without `CAPTURE_DATABASE_URL`, so sessions and packages live in memory. Keep it that way for a self-test: nothing about your face should outlive the run.
 

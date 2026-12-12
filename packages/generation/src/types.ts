@@ -59,3 +59,18 @@ export interface GenerationAdapter {
   supports(output: "image" | "video"): boolean;
   generate(job: DraftJob): Promise<DraftResult>;
 }
+
+/** One outbox event from capture's pull feed. Payloads hold ids and hashes only. */
+export interface CaptureEvent {
+  seq: number;
+  event_id: string;
+  type: string;
+  occurred_at: string;
+  payload: Record<string, unknown>;
+}
+
+export interface EventsPage {
+  stream_id: string;
+  events: CaptureEvent[];
+  next_after: number;
+}
