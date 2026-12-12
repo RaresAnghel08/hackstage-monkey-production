@@ -12,6 +12,8 @@ dependencies = [
     "fastapi>=0.115",
     "python-multipart>=0.0.18",
     "uvicorn>=0.32",
+    "psycopg[binary]>=3.2",
+    "psycopg-pool>=3.2",
 ]
 
 [project.optional-dependencies]
@@ -25,11 +27,12 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-capture = ["devui.html"]
+capture = ["devui.html", "migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = ["postgres: needs CAPTURE_TEST_DATABASE_URL (skipped otherwise)"]
 
 [tool.ruff]
 line-length = 100

@@ -14,8 +14,9 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | S6 | `normalize.py` | Levels the eyes, square crop, ≤ 2048 px (≤ 2× upscale, ≥ 512 px), PNG without metadata, SHA-256. |
 | S7 | `preview.py` | Animated WebP turntable from the references. |
 | S8 | `package.py` | Content hash, immutable versions, core vs bindings, schema validation, `FICTIONAL_ONLY` guard. |
-| S10 | `service.py` | Purges raw frames after 7 days (packaged) or 24 h (abandoned), and on `creator.withdrawn`. |
+| S10 | `service.py`, `maintenance.py` | Purges raw frames after 7 days (packaged) or 24 h (abandoned), and on `creator.withdrawn`; erases assets whose demo consent expired. A background thread runs the purge every `CAPTURE_PURGE_INTERVAL_S`. |
 | — | `service.py`, `session.py`, `events.py` | Session state machine, retakes, outbox events. |
+| — | `persistence.py`, `postgres.py`, `codec.py`, `migrations/` | Repository interfaces, the Postgres implementation in schema `identity_private`, JSON round trips for the session aggregate, SQL migrations (ADR capture-0005). |
 | — | `storage.py` | Buckets per data class (`raw-captures` C3, `identity-packages` C2), path-traversal safe. |
 | — | `api.py`, `app.py` | Internal FastAPI routes (architecture.md §7.3) behind `X-Internal-Token`. |
 | — | `cli.py`, `model.py` | Local runs and model download. |
@@ -52,7 +53,17 @@ Start the internal API (the web app proxies to it):
 $env:CAPTURE_INTERNAL_TOKEN = "<at least 16 random characters>"; .venv\Scripts\uvicorn capture.app:create_default_app --factory --port 8100
 ```
 
-Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)).
+Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)), `CAPTURE_DATABASE_URL` (unset: in-memory), `CAPTURE_PURGE_INTERVAL_S` (default 300; 0 turns the background purge off).
+
+### Persistence
+
+Without `CAPTURE_DATABASE_URL`, sessions and packages live in memory and the storage root is wiped at start and stop, because nothing could reach those files later. With it, everything lives in the `identity_private` schema (ADR-0004, ADR capture-0005), the service applies pending migrations at start, and the files are kept. Never point the two modes at the same storage root: starting in memory wipes it.
+
+```powershell
+$env:CAPTURE_DATABASE_URL = "postgresql://capture@localhost:5432/statueto"; .venv\Scripts\python -m capture.cli migrate
+```
+
+Each state change and the outbox event that announces it commit in one transaction. `PostgresOutbox.relay(deliver)` hands pending events to a consumer at least once, in order; nothing consumes them yet, so they stay pending.
 
 ## Test
 
@@ -60,11 +71,18 @@ Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PA
 .venv\Scripts\python -m pytest
 ```
 
-The MediaPipe integration tests run once the model is downloaded. They use a face drawn in code (no real person) to pin the yaw sign, mirroring and eye leveling against the real model. Golden clips run when `CAPTURE_GOLDEN_DIR` points to a folder of fictional or consented clips with `.expected.json` files (never commit them).
+The Postgres tests (`tests/test_postgres.py`) run when `CAPTURE_TEST_DATABASE_URL` points to a server where the user may create databases; each test gets a fresh database:
+
+```powershell
+$env:CAPTURE_TEST_DATABASE_URL = "postgresql://postgres@localhost:5432/postgres"; .venv\Scripts\python -m pytest
+```
+
+The MediaPipe integration tests run once the model is downloaded (on Linux they also need `libegl1`). They use a face drawn in code (no real person) to pin the yaw sign, mirroring and eye leveling against the real model. Golden clips run when `CAPTURE_GOLDEN_DIR` points to a folder of fictional or consented clips with `.expected.json` files (never commit them).
 
 ## Not built yet
 
-- Postgres repositories, outbox and job table (in-memory versions stand in; ADR-0003).
+- Job table with leases (ADR-0003): analysis still runs inside the HTTP request.
+- A consumer for the outbox relay, and the insert-only `audit` schema (I-12).
 - S3 storage adapter (same interface as `LocalStorage`).
 - A real identity verifier for real creators (liveness + face compare via a vetted provider).
 - 3D reconstruction backends and the evaluation harness (ADR capture-0002).

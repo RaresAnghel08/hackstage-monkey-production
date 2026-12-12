@@ -37,7 +37,7 @@ $env:HF_KEY = "<KEY_ID:KEY_SECRET>"; pwsh -File scripts\self-test.ps1 -Provider 
 4. **Generare:** prompt, format, resolution. Images come back with a visible AI label and are stored only under `packages/generation/.drafts/`.
 5. **Șterge tot:** withdraws consent and erases frames, references, package and local drafts.
 
-Stopping the script (Ctrl+C) also deletes all local data, because sessions and packages live in memory until Postgres lands.
+Stopping the script (Ctrl+C) also deletes all local data, because the self-test runs without `CAPTURE_DATABASE_URL`, so sessions and packages live in memory. Keep it that way for a self-test: nothing about your face should outlive the run.
 
 ## What to watch while testing
 

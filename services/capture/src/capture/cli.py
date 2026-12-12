@@ -1,6 +1,7 @@
 """Local tool for the capture owner.
 
   python -m capture.cli fetch-model
+  python -m capture.cli migrate          (needs CAPTURE_DATABASE_URL)
   python -m capture.cli analyze clip.mp4 [--mirrored] [--package-dir out/]
   python -m capture.cli analyze front.png left34.png ... --source generated --package-dir out/
 """
@@ -26,6 +27,8 @@ def main(argv: list[str] | None = None) -> int:
     fm = sub.add_parser("fetch-model", help="download the MediaPipe Face Landmarker model")
     fm.add_argument("--dest", type=Path, default=DEFAULT_MODEL_PATH)
 
+    sub.add_parser("migrate", help="apply Postgres migrations (CAPTURE_DATABASE_URL)")
+
     an = sub.add_parser("analyze", help="run the capture pipeline on a clip or photos")
     an.add_argument("inputs", nargs="+", type=Path)
     an.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
@@ -40,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "fetch-model":
         print(f"saved {fetch_model(args.dest)}")
         return 0
+    if args.command == "migrate":
+        return _migrate()
 
     is_video = len(args.inputs) == 1 and args.inputs[0].suffix.lower() in VIDEO_SUFFIXES
     source = cast(Source, args.source or ("guided_video" if is_video else "multi_angle_photos"))
@@ -67,6 +72,22 @@ def main(argv: list[str] | None = None) -> int:
     out = args.package_dir / "identity-packages" / pkg["asset_id"] / f"v{pkg['version']}.json"
     out.write_text(json.dumps(pkg, indent=2), encoding="utf-8")
     print(f"package v{pkg['version']} written to {out}")
+    return 0
+
+
+def _migrate() -> int:
+    url = Settings.from_env().database_url
+    if not url:
+        print("CAPTURE_DATABASE_URL is not set", file=sys.stderr)
+        return 2
+    from capture.postgres import PostgresDatabase
+
+    db = PostgresDatabase(url)
+    try:
+        applied = db.migrate()
+    finally:
+        db.close()
+    print("applied: " + (", ".join(applied) if applied else "nothing, already up to date"))
     return 0
 
 

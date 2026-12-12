@@ -83,8 +83,6 @@ def create_session_from_body(service: CaptureService, body: CreateSession) -> di
         "capture_session_id": s.id, "asset_id": s.asset_id, "state": str(s.state)
     }
     if consent is not None:
-        service.outbox.emit("consent.recorded", {"asset_id": s.asset_id,
-                            "consent_id": consent.consent_id}, service.now())
         out["consent_id"] = consent.consent_id
         out["consent_expires_at"] = consent.expires_at.isoformat()
     return out

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Protocol
 
 import jsonschema
 
@@ -98,8 +98,22 @@ def find_forbidden_keys(obj: Any, path: str = "") -> list[str]:
     return hits
 
 
+class PackageStore(Protocol):
+    """Versions are inserted in order and never updated (I-4); bindings live apart."""
+
+    def latest_core(self, asset_id: str) -> dict[str, Any] | None: ...
+    def insert(self, core: dict[str, Any]) -> None: ...
+    def bind_listing(self, asset_id: str, listing_id: str) -> None: ...
+    def bind_provider_handle(
+        self, asset_id: str, version: int, provider: str, handle: str
+    ) -> None: ...
+    def unbind_all(self, asset_id: str) -> None: ...
+    def erase_asset(self, asset_id: str) -> None: ...
+    def get(self, asset_id: str, version: int) -> dict[str, Any]: ...
+
+
 class InMemoryPackageStore:
-    """Reference store for tests and local dev. Postgres replaces it (ADR-0003)."""
+    """Reference store for unit tests and the CLI. The service uses `capture.postgres`."""
 
     def __init__(self) -> None:
         self._versions: dict[str, list[bytes]] = {}
@@ -155,7 +169,7 @@ class InMemoryPackageStore:
 
 def build_package(
     *,
-    store: InMemoryPackageStore,
+    store: PackageStore,
     asset_id: str,
     identity_kind: IdentityKind,
     references: Sequence[Reference],

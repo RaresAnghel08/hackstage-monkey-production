@@ -80,20 +80,28 @@ class CaptureSession:
 
 
 class InMemorySessionRepository:
+    """Hands out the stored objects themselves, so `save` has nothing left to do."""
+
     def __init__(self) -> None:
         self._sessions: dict[str, CaptureSession] = {}
 
     def add(self, session: CaptureSession) -> None:
         self._sessions[session.id] = session
 
-    def get(self, session_id: str) -> CaptureSession:
+    def get(self, session_id: str, *, for_update: bool = False) -> CaptureSession:
         try:
             return self._sessions[session_id]
         except KeyError:
             raise KeyError(f"capture session {session_id} not found") from None
 
+    def save(self, session: CaptureSession) -> None:
+        self._sessions[session.id] = session
+
     def all(self) -> list[CaptureSession]:
         return list(self._sessions.values())
+
+    def not_purged(self) -> list[CaptureSession]:
+        return [s for s in self._sessions.values() if s.state != SessionState.PURGED]
 
     def for_asset(self, asset_id: str) -> list[CaptureSession]:
         return [s for s in self._sessions.values() if s.asset_id == asset_id]

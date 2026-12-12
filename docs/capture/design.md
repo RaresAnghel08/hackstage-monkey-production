@@ -1,6 +1,6 @@
 # Capture: from a face scan to an identity package
 
-**Module:** `capture` (architecture.md §4) · **Owner:** Rares · **Status:** Draft v0.2 (S1–S8 and S10 implemented in `services/capture`) · **Date:** 2026-12-12
+**Module:** `capture` (architecture.md §4) · **Owner:** Rares · **Status:** Draft v0.3 (S1–S8 and S10 implemented in `services/capture`, persisted in Postgres per ADR capture-0005) · **Date:** 2026-12-12
 
 This document designs how a creator's face becomes a **digital asset**: the versioned `identity-package/v1` that the marketplace, licensing and generation modules consume. It follows architecture.md; where they disagree, architecture.md wins and this doc gets fixed.
 
@@ -58,7 +58,7 @@ This document designs how a creator's face becomes a **digital asset**: the vers
 
 Uploads go to `POST /capture-sessions/{id}/frames` as one video or up to twelve photos. The clip is deleted right after analysis, and only the best frame per angle is written to C3, so the selector streams frames and never holds more than five full frames in memory.
 
-Every stage is a job in the `jobs` table (ADR-0003) keyed by `(capture_session_id, stage, input_hash)`, so retries are idempotent and a crashed worker resumes.
+Every stage is a job in the `jobs` table (ADR-0003) keyed by `(capture_session_id, stage, input_hash)`, so retries are idempotent and a crashed worker resumes. **v0.3:** sessions, consents, package versions, bindings and the outbox are in Postgres (`identity_private`, ADR capture-0005); the job table is not built yet, so analysis still runs in the request. It runs outside any transaction, and its results commit only if the session is still `analyzing`, so a withdrawal during analysis wins.
 
 ### Session state machine
 

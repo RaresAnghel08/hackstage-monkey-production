@@ -2,6 +2,10 @@
 
 Runs synchronously for v0. The Postgres job table (ADR-0003) will call the same methods
 from a worker, keyed by (session, stage, input hash).
+
+Every state change and the outbox event announcing it share one transaction
+(`Database.transaction()`). Analysis itself runs outside any transaction, so a long clip
+never holds a row lock; the state machine (`analyzing`) keeps a second upload out meanwhile.
 """
 
 import hashlib
@@ -30,6 +34,13 @@ from capture.package import (
     Source,
     build_package,
 )
+from capture.persistence import (
+    Database,
+    EventOutbox,
+    InMemoryDatabase,
+    PackageStore,
+    SessionRepository,
+)
 from capture.preview import make_turntable
 from capture.quality import FrameAssessment
 from capture.selection import CoverageReport, ReferenceSelector
@@ -37,6 +48,7 @@ from capture.session import (
     ACTIVE,
     CaptureSession,
     InMemorySessionRepository,
+    InvalidTransition,
     SelectedFrame,
     SessionState,
 )
@@ -61,9 +73,10 @@ class CaptureService:
         analyzer_factory: Callable[[Mode], FaceAnalyzer],
         storage: Storage,
         verifier: IdentityVerifier,
-        packages: InMemoryPackageStore | None = None,
-        sessions: InMemorySessionRepository | None = None,
-        outbox: Outbox | None = None,
+        db: Database | None = None,
+        packages: PackageStore | None = None,
+        sessions: SessionRepository | None = None,
+        outbox: EventOutbox | None = None,
         thresholds: Thresholds = DEFAULT_THRESHOLDS,
         fictional_only: bool = True,
         demo_consent_mode: bool = False,
@@ -73,9 +86,10 @@ class CaptureService:
         self._analyzer_factory = analyzer_factory
         self.storage = storage
         self._verifier = verifier
-        self.packages = packages or InMemoryPackageStore()
-        self.sessions = sessions or InMemorySessionRepository()
-        self.outbox = outbox or Outbox()
+        self.db: Database = db or InMemoryDatabase()
+        self.packages: PackageStore = packages or InMemoryPackageStore()
+        self.sessions: SessionRepository = sessions or InMemorySessionRepository()
+        self.outbox: EventOutbox = outbox or Outbox()
         self._t = thresholds
         self._fictional_only = fictional_only
         self._demo_consent = demo_consent_mode
@@ -120,7 +134,13 @@ class CaptureService:
             id=new_id("cap"), asset_id=asset_id or new_id("ast"), identity_kind=identity_kind,
             source=source, created_at=now, updated_at=now, consent=consent,
         )
-        self.sessions.add(session)
+        with self.db.transaction():
+            self.sessions.add(session)
+            if consent is not None:
+                self.outbox.emit(
+                    "consent.recorded",
+                    {"asset_id": session.asset_id, "consent_id": consent.consent_id}, now,
+                )
         return session
 
     # ---- S1–S4: ingest, analyze, select ---------------------------------------------
@@ -158,11 +178,20 @@ class CaptureService:
     def _analyze(
         self, session: CaptureSession, frames: Iterable[Frame], mode: Mode
     ) -> CoverageReport:
-        if session.consent is not None:
-            session.consent.check(self._clock())
-        previous = session.state
-        now = self._clock()
-        session.move(SessionState.ANALYZING, now)
+        try:
+            with self.db.transaction():
+                session = self.sessions.get(session.id, for_update=True)
+                if session.consent is not None:
+                    session.consent.check(self._clock())
+                previous = session.state
+                session.move(SessionState.ANALYZING, self._clock())
+                self.sessions.save(session)
+        except BaseException:
+            close = getattr(frames, "close", None)
+            if close is not None:
+                close()
+            raise
+
         attempt = session.attempts + 1
         keep = {a: s.assessment for a, s in session.selected.items()}
         selector = ReferenceSelector(self._t, keep)
@@ -175,8 +204,9 @@ class CaptureService:
                 angle = selector.add(obs)
                 if angle is not None and obs is not None:
                     best[angle] = (tagged, obs)
-        except Exception:
-            session.state = previous  # nothing was committed; the creator can upload again
+        except BaseException:
+            # Nothing was written to C3; put the session back so the creator can upload again.
+            self._restore_state(session.id, previous)
             raise
         finally:
             analyzer.close()
@@ -185,6 +215,38 @@ class CaptureService:
                 close()  # release the video file even if analysis stopped early
 
         report = selector.report()
+        try:
+            with self.db.transaction():
+                # Re-read under lock: a withdrawal or purge during analysis wins, and nothing
+                # it erased may come back.
+                session = self.sessions.get(session.id, for_update=True)
+                if session.state != SessionState.ANALYZING:
+                    raise InvalidTransition(f"session became {session.state} during analysis")
+                if session.consent is not None:
+                    session.consent.check(self._clock())
+                self._commit_analysis(session, report, best, attempt)
+        except InvalidTransition:
+            raise
+        except BaseException:
+            # Frames written before the failure stay under the session prefix until purge.
+            self._restore_state(session.id, previous)
+            raise
+        return report
+
+    def _restore_state(self, session_id: str, previous: SessionState) -> None:
+        with self.db.transaction():
+            current = self.sessions.get(session_id, for_update=True)
+            if current.state == SessionState.ANALYZING:
+                current.state = previous
+                self.sessions.save(current)
+
+    def _commit_analysis(
+        self,
+        session: CaptureSession,
+        report: CoverageReport,
+        best: dict[Angle, tuple[Frame, FaceObservation]],
+        attempt: int,
+    ) -> None:
         for angle, (frame, obs) in best.items():
             if report.selected[angle].frame_id != frame.frame_id or obs.face_box is None:
                 continue
@@ -196,7 +258,7 @@ class CaptureService:
                 assessment=report.selected[angle], raw_uri=uri,
                 face_box=obs.face_box, eye_roll_deg=obs.eye_roll_deg,
             )
-            if old is not None:
+            if old is not None and old.raw_uri != uri:
                 self.storage.delete(old.raw_uri)  # minimal retention: only the current best
 
         session.attempts = attempt
@@ -210,7 +272,7 @@ class CaptureService:
             )
         else:
             session.move(SessionState.NEEDS_RETAKE, self._clock())
-        return report
+        self.sessions.save(session)
 
     def report(self, session_id: str) -> dict[str, Any]:
         return report_to_dict(self.sessions.get(session_id))
@@ -218,7 +280,10 @@ class CaptureService:
     # ---- S5–S8: consistency, normalize, preview, package -----------------------------
 
     def build_package(self, session_id: str) -> dict[str, Any]:
-        session = self.sessions.get(session_id)
+        with self.db.transaction():
+            return self._build_package(self.sessions.get(session_id, for_update=True))
+
+    def _build_package(self, session: CaptureSession) -> dict[str, Any]:
         if session.state == SessionState.PACKAGED and session.package_version is not None:
             return self.packages.get(session.asset_id, session.package_version)
         if session.state != SessionState.READY_FOR_REVIEW or session.report is None:
@@ -265,6 +330,7 @@ class CaptureService:
         session.package_version = pkg["version"]
         session.packaged_at = self._clock()
         session.move(SessionState.PACKAGED, session.packaged_at)
+        self.sessions.save(session)
         return pkg
 
     # ---- read side for the generation module ----------------------------------------
@@ -315,20 +381,27 @@ class CaptureService:
         """Erase expired consent assets; delete C3 data past retention or when abandoned."""
         now = now or self._clock()
         purged: list[str] = []
-        expired = {
-            s.asset_id for s in self.sessions.all()
-            if s.consent is not None and s.state != SessionState.PURGED
-            and not s.consent.is_active(now)
-        }
+        live = self.sessions.not_purged()
+        expired = sorted({
+            s.asset_id for s in live if s.consent is not None and not s.consent.is_active(now)
+        })
         for asset_id in expired:
             purged.extend(self.erase_asset(asset_id, "consent_expired", now))
-        for s in self.sessions.all():
+        for s in live:
+            if s.asset_id in expired:
+                continue
             if s.state == SessionState.PACKAGED and s.packaged_at and now - s.packaged_at >= RAW_RETENTION:
-                self._purge(s, "retention", now)
-                purged.append(s.id)
+                reason = "retention"
             elif s.state in ACTIVE and now - s.updated_at >= ABANDON_TTL:
-                self._purge(s, "abandoned", now)
-                purged.append(s.id)
+                reason = "abandoned"
+            else:
+                continue
+            with self.db.transaction():
+                current = self.sessions.get(s.id, for_update=True)
+                if current.state != s.state or current.updated_at != s.updated_at:
+                    continue  # it moved since we looked; the next run decides again
+                self._purge(current, reason, now)
+            purged.append(s.id)
         return purged
 
     def handle_creator_withdrawn(self, asset_id: str) -> int:
@@ -337,27 +410,30 @@ class CaptureService:
         Approved references (C2) follow the agreed wind-down, decided by licensing.
         """
         count = 0
-        for s in self.sessions.for_asset(asset_id):
-            if s.state != SessionState.PURGED:
-                self._purge(s, "withdrawn", self._clock())
-                count += 1
-        try:
-            self.packages.unbind_all(asset_id)
-        except KeyError:
-            pass
+        with self.db.transaction():
+            for s in self._lock_asset_sessions(asset_id):
+                if s.state != SessionState.PURGED:
+                    self._purge(s, "withdrawn", self._clock())
+                    count += 1
+            try:
+                self.packages.unbind_all(asset_id)
+            except KeyError:
+                pass
         return count
 
     def withdraw_consent(self, asset_id: str) -> list[str]:
         """The person withdrew: erase everything about this asset now."""
-        sessions = [s for s in self.sessions.for_asset(asset_id) if s.consent is not None]
-        if not sessions:
-            raise KeyError(f"no consent-based asset {asset_id}")
-        now = self._clock()
-        for s in sessions:
-            if s.consent is not None and s.consent.withdrawn_at is None:
-                s.consent.withdrawn_at = now
-        self.outbox.emit("consent.withdrawn", {"asset_id": asset_id}, now)
-        return self.erase_asset(asset_id, "consent_withdrawn", now)
+        with self.db.transaction():
+            sessions = [s for s in self._lock_asset_sessions(asset_id) if s.consent is not None]
+            if not sessions:
+                raise KeyError(f"no consent-based asset {asset_id}")
+            now = self._clock()
+            for s in sessions:
+                if s.consent is not None and s.consent.withdrawn_at is None:
+                    s.consent.withdrawn_at = now
+                    self.sessions.save(s)
+            self.outbox.emit("consent.withdrawn", {"asset_id": asset_id}, now)
+            return self.erase_asset(asset_id, "consent_withdrawn", now)
 
     def erase_asset(self, asset_id: str, reason: str, now: datetime | None = None) -> list[str]:
         """Delete raw frames, references, previews, package versions and bindings.
@@ -366,20 +442,28 @@ class CaptureService:
         """
         now = now or self._clock()
         erased: list[str] = []
-        for s in self.sessions.for_asset(asset_id):
-            if s.state != SessionState.PURGED:
-                self._purge(s, reason, now)
-                erased.append(s.id)
-        self.storage.delete_prefix(PACKAGES, asset_id)
-        self.packages.erase_asset(asset_id)
-        self.outbox.emit("identity.asset.erased", {"asset_id": asset_id, "reason": reason}, now)
+        with self.db.transaction():
+            for s in self._lock_asset_sessions(asset_id):
+                if s.state != SessionState.PURGED:
+                    self._purge(s, reason, now)
+                    erased.append(s.id)
+            self.storage.delete_prefix(PACKAGES, asset_id)
+            self.packages.erase_asset(asset_id)
+            self.outbox.emit(
+                "identity.asset.erased", {"asset_id": asset_id, "reason": reason}, now
+            )
         return erased
+
+    def _lock_asset_sessions(self, asset_id: str) -> list[CaptureSession]:
+        """Every session of the asset, row-locked for the current transaction."""
+        return [self.sessions.get(s.id, for_update=True) for s in self.sessions.for_asset(asset_id)]
 
     def _purge(self, s: CaptureSession, reason: str, now: datetime) -> None:
         self.storage.delete_prefix(RAW, s.id)
         s.selected.clear()
         s.purge_reason = reason
         s.move(SessionState.PURGED, now)
+        self.sessions.save(s)
 
 
 def report_to_dict(session: CaptureSession) -> dict[str, Any]:

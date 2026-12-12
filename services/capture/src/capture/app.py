@@ -2,12 +2,14 @@
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 from fastapi import FastAPI
 
 from capture.analyzer import FaceAnalyzer, MediaPipeFaceAnalyzer, Mode
 from capture.api import create_app
 from capture.config import Settings
+from capture.maintenance import PurgeLoop
 from capture.service import CaptureService
 from capture.storage import LocalStorage
 from capture.verify import FictionalOnlyVerifier
@@ -23,28 +25,61 @@ def build_service(settings: Settings) -> CaptureService:
         return MediaPipeFaceAnalyzer(settings.model_path, mode)
 
     storage = LocalStorage(settings.storage_root)
-    # Sessions and packages live in memory until Postgres lands (ADR-0003), so files left by
-    # an earlier process can never be reached, purged or withdrawn: delete them now.
-    storage.wipe()
-    return CaptureService(
+    service = CaptureService(
         analyzer_factory=analyzer_factory,
         storage=storage,
         verifier=FictionalOnlyVerifier(),
         fictional_only=settings.fictional_only,
         demo_consent_mode=settings.demo_consent_mode,
         target_fps=settings.target_fps,
+        **_repositories(settings),
     )
+    if not settings.database_url:
+        # In-memory repositories: files left by an earlier process can never be reached,
+        # purged or withdrawn, so delete them now. Never share a root with a Postgres setup.
+        storage.wipe()
+    return service
+
+
+def _repositories(settings: Settings) -> dict[str, Any]:
+    if not settings.database_url:
+        return {}
+    from capture.postgres import (
+        PostgresDatabase,
+        PostgresOutbox,
+        PostgresPackageStore,
+        PostgresSessionRepository,
+    )
+
+    db = PostgresDatabase(settings.database_url)
+    db.migrate()
+    return {
+        "db": db,
+        "packages": PostgresPackageStore(db),
+        "sessions": PostgresSessionRepository(db),
+        "outbox": PostgresOutbox(db),
+    }
 
 
 def create_default_app() -> FastAPI:
     settings = Settings.from_env()
     service = build_service(settings)
     app = create_app(service, settings.internal_token, settings.dev_ui)
+    purge = PurgeLoop(service, settings.purge_interval_s) if settings.purge_interval_s > 0 else None
+    persistent = settings.database_url is not None
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        yield
-        service.storage.wipe()  # in-memory state dies with the process; so do the files
+        if purge is not None:
+            purge.start()
+        try:
+            yield
+        finally:
+            if purge is not None:
+                purge.stop()
+            if not persistent:
+                service.storage.wipe()  # in-memory state dies with the process; so do files
+            service.db.close()
 
     app.router.lifespan_context = lifespan
     return app

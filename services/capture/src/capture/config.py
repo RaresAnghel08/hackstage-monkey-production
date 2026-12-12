@@ -24,6 +24,8 @@ class Settings:
     target_fps: float
     demo_consent_mode: bool = False
     dev_ui: bool = False
+    database_url: str | None = None  # unset: in-memory repositories, data dies with the process
+    purge_interval_s: float = 300.0  # 0 turns the background purge off
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -35,4 +37,6 @@ class Settings:
             target_fps=float(os.environ.get("CAPTURE_TARGET_FPS", DEFAULT_TARGET_FPS)),
             demo_consent_mode=_flag("DEMO_CONSENT_MODE", False),  # ADR capture-0004
             dev_ui=_flag("CAPTURE_DEV_UI", False),
+            database_url=os.environ.get("CAPTURE_DATABASE_URL") or None,
+            purge_interval_s=float(os.environ.get("CAPTURE_PURGE_INTERVAL_S", "300")),
         )
