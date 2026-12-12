@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, Field
 
 from capture.consent import (
@@ -21,6 +21,7 @@ from capture.consent import (
     ConsentError,
     record_consent,
 )
+from capture.domain import Angle
 from capture.ingest import IngestError
 from capture.normalize import NormalizationError
 from capture.package import FictionalOnlyViolation, PackageIntegrityError
@@ -50,18 +51,7 @@ class CreateSession(BaseModel):
     consent: ConsentIn | None = None
 
 
-def create_app(service: CaptureService, internal_token: str) -> FastAPI:
-    if len(internal_token) < 16:
-        raise ValueError("CAPTURE_INTERNAL_TOKEN must be set (at least 16 characters)")
-
-    def require_token(x_internal_token: Annotated[str | None, Header()] = None) -> None:
-        if x_internal_token is None or not secrets.compare_digest(
-            x_internal_token.encode(), internal_token.encode()
-        ):
-            raise HTTPException(status_code=401, detail="unauthorized")
-
-    app = FastAPI(title="Artificial Faces capture", dependencies=[Depends(require_token)])
-
+def install_error_handlers(app: FastAPI) -> None:
     def _error(status: int) -> Any:
         async def handler(_: Request, exc: Exception) -> JSONResponse:
             return JSONResponse(status_code=status, content={"detail": str(exc)})
@@ -77,33 +67,79 @@ def create_app(service: CaptureService, internal_token: str) -> FastAPI:
     app.add_exception_handler(StorageError, _error(413))
     app.add_exception_handler(PackageIntegrityError, _error(500))
 
+
+def create_session_from_body(service: CaptureService, body: CreateSession) -> dict[str, Any]:
+    consent = None
+    if body.consent is not None:
+        c = body.consent
+        consent = record_consent(
+            subject_label=c.subject_label, statement_version=c.statement_version,
+            accepted=c.accepted, scopes=set(c.scopes),
+            organizer_exception_ref=c.organizer_exception_ref,
+            now=service.now(), expires_at=c.expires_at,
+        )
+    s = service.create_session(body.identity_kind, body.source, body.asset_id, consent)
+    out: dict[str, Any] = {
+        "capture_session_id": s.id, "asset_id": s.asset_id, "state": str(s.state)
+    }
+    if consent is not None:
+        service.outbox.emit("consent.recorded", {"asset_id": s.asset_id,
+                            "consent_id": consent.consent_id}, service.now())
+        out["consent_id"] = consent.consent_id
+        out["consent_expires_at"] = consent.expires_at.isoformat()
+    return out
+
+
+def analyze_uploads(
+    service: CaptureService, session_id: str, files: list[UploadFile], mirrored: bool
+) -> dict[str, Any]:
+    """One video file, or one photo per angle (up to MAX_PHOTOS)."""
+    service.sessions.get(session_id)
+    if len(files) == 1 and _is_video(files[0]):
+        service.analyze_video_stream(
+            session_id, files[0].file, files[0].filename or "upload", mirrored
+        )
+    else:
+        if len(files) > MAX_PHOTOS:
+            raise HTTPException(status_code=422, detail=f"at most {MAX_PHOTOS} photos")
+        photos = []
+        for f in files:
+            data = f.file.read(MAX_PHOTO_BYTES + 1)
+            if len(data) > MAX_PHOTO_BYTES:
+                raise HTTPException(status_code=413, detail="photo too large")
+            photos.append(data)
+        service.analyze_photos(session_id, photos, mirrored)
+    return report_to_dict(service.sessions.get(session_id))
+
+
+def consent_statement_dict() -> dict[str, Any]:
+    return {"version": STATEMENT_VERSION, "sha256": STATEMENT_SHA256,
+            "text": STATEMENT_TEXT, "required_scopes": sorted(REQUIRED_SCOPES)}
+
+
+def create_app(
+    service: CaptureService, internal_token: str, dev_ui: bool = False
+) -> FastAPI:
+    if len(internal_token) < 16:
+        raise ValueError("CAPTURE_INTERNAL_TOKEN must be set (at least 16 characters)")
+
+    def require_token(x_internal_token: Annotated[str | None, Header()] = None) -> None:
+        if x_internal_token is None or not secrets.compare_digest(
+            x_internal_token.encode(), internal_token.encode()
+        ):
+            raise HTTPException(status_code=401, detail="unauthorized")
+
+    app = FastAPI(title="Artificial Faces capture", dependencies=[Depends(require_token)])
+    install_error_handlers(app)
+
     @app.get("/consent-statement")
     def consent_statement() -> dict[str, Any]:
         """The exact text the web app must show before a real-person scan."""
-        return {"version": STATEMENT_VERSION, "sha256": STATEMENT_SHA256,
-                "text": STATEMENT_TEXT, "required_scopes": sorted(REQUIRED_SCOPES)}
+        return consent_statement_dict()
 
     @app.post("/capture-sessions", status_code=201)
     def create_session(body: CreateSession) -> dict[str, Any]:
-        consent = None
-        if body.consent is not None:
-            c = body.consent
-            consent = record_consent(
-                subject_label=c.subject_label, statement_version=c.statement_version,
-                accepted=c.accepted, scopes=set(c.scopes),
-                organizer_exception_ref=c.organizer_exception_ref,
-                now=service.now(), expires_at=c.expires_at,
-            )
-        s = service.create_session(body.identity_kind, body.source, body.asset_id, consent)
-        out: dict[str, Any] = {
-            "capture_session_id": s.id, "asset_id": s.asset_id, "state": str(s.state)
-        }
-        if consent is not None:
-            service.outbox.emit("consent.recorded", {"asset_id": s.asset_id,
-                                "consent_id": consent.consent_id}, service.now())
-            out["consent_id"] = consent.consent_id
-            out["consent_expires_at"] = consent.expires_at.isoformat()
-        return out
+        return create_session_from_body(service, body)
 
     @app.post("/identity-assets/{asset_id}/withdraw-consent")
     def withdraw(asset_id: str) -> dict[str, Any]:
@@ -116,23 +152,7 @@ def create_app(service: CaptureService, internal_token: str) -> FastAPI:
         files: Annotated[list[UploadFile], File()],
         mirrored: Annotated[bool, Form()] = False,
     ) -> dict[str, Any]:
-        """One video file, or one photo per angle (up to MAX_PHOTOS)."""
-        service.sessions.get(session_id)
-        if len(files) == 1 and _is_video(files[0]):
-            service.analyze_video_stream(
-                session_id, files[0].file, files[0].filename or "upload", mirrored
-            )
-        else:
-            if len(files) > MAX_PHOTOS:
-                raise HTTPException(status_code=422, detail=f"at most {MAX_PHOTOS} photos")
-            photos = []
-            for f in files:
-                data = f.file.read(MAX_PHOTO_BYTES + 1)
-                if len(data) > MAX_PHOTO_BYTES:
-                    raise HTTPException(status_code=413, detail="photo too large")
-                photos.append(data)
-            service.analyze_photos(session_id, photos, mirrored)
-        return report_to_dict(service.sessions.get(session_id))
+        return analyze_uploads(service, session_id, files, mirrored)
 
     @app.get("/capture-sessions/{session_id}/report")
     def get_report(session_id: str) -> dict[str, Any]:
@@ -145,6 +165,20 @@ def create_app(service: CaptureService, internal_token: str) -> FastAPI:
     @app.get("/identity-packages/{asset_id}/versions/{version}")
     def get_package(asset_id: str, version: int) -> dict[str, Any]:
         return service.packages.get(asset_id, version)
+
+    @app.get("/identity-assets/{asset_id}/status")
+    def asset_status(asset_id: str) -> dict[str, Any]:
+        return service.asset_status(asset_id)
+
+    @app.get("/identity-packages/{asset_id}/versions/{version}/references/{angle}")
+    def reference(asset_id: str, version: int, angle: Angle) -> Response:
+        data = service.reference_png(asset_id, version, angle)
+        return Response(data, media_type="image/png", headers={"Cache-Control": "no-store"})
+
+    if dev_ui:
+        from capture.devui import create_dev_app
+
+        app.mount("/dev", create_dev_app(service))
 
     return app
 

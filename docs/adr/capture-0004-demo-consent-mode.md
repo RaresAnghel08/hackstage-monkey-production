@@ -19,7 +19,7 @@ Consent is checked when the session is created, before every analysis and before
 No biometric match runs in this mode: the person scans themselves live in front of the team, which is the demo's stand-in for liveness. The production verifier stays a requirement before any real creator outside this demo.
 
 ## Generation constraints (Higgsfield Soul 2)
-- Soul 2 takes a single reference as a **publicly reachable `image_url`**. Serve the juror's front reference only through a short-lived, unguessable URL and delete it right after the generation.
+- Soul 2 takes a single reference as a **publicly reachable `image_url`**. The adapter uploads only the front reference through the official SDK's upload (Higgsfield CDN, unguessable URL) for that request. The API documents no way to delete it, so say so to the juror and check the account's retention terms.
 - **Do not create a Soul ID (custom reference) for a real person.** No delete endpoint is documented, so we could not honour withdrawal.
 - Higgsfield's retention terms for inputs and outputs are not documented on the API page. Check them in the account before the demo, and say on stage what is sent to the provider.
 

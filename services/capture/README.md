@@ -19,6 +19,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | — | `storage.py` | Buckets per data class (`raw-captures` C3, `identity-packages` C2), path-traversal safe. |
 | — | `api.py`, `app.py` | Internal FastAPI routes (architecture.md §7.3) behind `X-Internal-Token`. |
 | — | `cli.py`, `model.py` | Local runs and model download. |
+| — | `devui.py`, `devui.html` | Localhost-only self-test page (`CAPTURE_DEV_UI=true`): consent, webcam capture, retakes, preview, generation, erase. See [self-test.md](../../docs/capture/self-test.md). |
 | — | `consent.py` | Recorded, scoped, expiring consent for the Hackstage juror scan; withdrawal or expiry erases the asset (ADR capture-0004). |
 
 Only the best frame per angle is ever written to C3. The uploaded clip is deleted as soon as it has been analyzed.

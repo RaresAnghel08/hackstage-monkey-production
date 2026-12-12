@@ -84,6 +84,14 @@ class CaptureService:
     def now(self) -> datetime:
         return self._clock()
 
+    @property
+    def demo_consent_mode(self) -> bool:
+        return self._demo_consent
+
+    @property
+    def fictional_only(self) -> bool:
+        return self._fictional_only
+
     # ---- S0: session -----------------------------------------------------------------
 
     def create_session(
@@ -257,6 +265,48 @@ class CaptureService:
         session.packaged_at = self._clock()
         session.move(SessionState.PACKAGED, session.packaged_at)
         return pkg
+
+    # ---- read side for the generation module ----------------------------------------
+
+    def asset_status(self, asset_id: str) -> dict[str, Any]:
+        """What the generation module checks before drafting (stand-in for policy.canDraft)."""
+        latest = self.packages.latest_core(asset_id)
+        if latest is None:
+            raise KeyError(f"identity asset {asset_id} not found")
+        now = self._clock()
+        consents = [s.consent for s in self.sessions.for_asset(asset_id) if s.consent]
+        consent = max(consents, key=lambda c: c.granted_at) if consents else None
+        real = latest["identity_kind"] == "real_creator"
+        usable = not real or (consent is not None and consent.is_active(now))
+        return {
+            "asset_id": asset_id,
+            "identity_kind": latest["identity_kind"],
+            "latest_version": latest["version"],
+            "content_hash": latest["content_hash"],
+            "usable_for_generation": usable,
+            "consent": None if consent is None else {
+                "consent_id": consent.consent_id,
+                "active": consent.is_active(now),
+                "expires_at": consent.expires_at.isoformat(),
+                "scopes": sorted(consent.scopes),
+            },
+        }
+
+    def reference_png(self, asset_id: str, version: int, angle: Angle) -> bytes:
+        """Reference bytes for an allowed draft; refused once consent is gone."""
+        if not self.asset_status(asset_id)["usable_for_generation"]:
+            raise ConsentError("this identity cannot be used for generation")
+        pkg = self.packages.get(asset_id, version)
+        for ref in pkg["references"]:
+            if ref["angle"] == str(angle):
+                return self.storage.get(ref["uri"])
+        raise KeyError(f"no {angle} reference in {asset_id} v{version}")
+
+    def preview_webp(self, asset_id: str, version: int) -> bytes:
+        uri = self.packages.get(asset_id, version)["preview"]["turntable_uri"]
+        if not uri:
+            raise KeyError("no preview")
+        return self.storage.get(uri)
 
     # ---- S10: retention and withdrawal -----------------------------------------------
 

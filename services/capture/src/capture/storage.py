@@ -25,6 +25,7 @@ class Storage(Protocol):
     def local_path(self, uri: str) -> Path: ...
     def delete(self, uri: str) -> None: ...
     def delete_prefix(self, bucket: str, prefix: str) -> int: ...
+    def wipe(self) -> int: ...
 
 
 class LocalStorage:
@@ -85,6 +86,16 @@ class LocalStorage:
 
     def delete(self, uri: str) -> None:
         self._parse(uri).unlink(missing_ok=True)
+
+    def wipe(self) -> int:
+        """Delete every object in every bucket (used while repositories are in memory)."""
+        count = 0
+        for bucket in BUCKETS:
+            base = self._root / bucket
+            count += sum(1 for p in base.rglob("*") if p.is_file())
+            shutil.rmtree(base, ignore_errors=True)
+            base.mkdir(parents=True, exist_ok=True)
+        return count
 
     def delete_prefix(self, bucket: str, prefix: str) -> int:
         target = self._path(bucket, prefix)

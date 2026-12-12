@@ -38,8 +38,8 @@ def sample_video(
         raise IngestError(f"cannot open video {Path(path).name}")
     try:
         src_fps = cap.get(cv2.CAP_PROP_FPS)
-        if not src_fps or math.isnan(src_fps) or src_fps <= 0:  # 0 or NaN from some containers
-            src_fps = 30.0
+        if not src_fps or math.isnan(src_fps) or src_fps <= 0 or src_fps > 240:
+            src_fps = 30.0  # 0/NaN from some containers; 1000 from browser WebM timebases
         step = max(1, round(src_fps / target_fps))
         index = emitted = 0
         while emitted < max_frames:

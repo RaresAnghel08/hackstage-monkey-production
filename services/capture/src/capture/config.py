@@ -23,6 +23,7 @@ class Settings:
     fictional_only: bool
     target_fps: float
     demo_consent_mode: bool = False
+    dev_ui: bool = False
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -33,4 +34,5 @@ class Settings:
             fictional_only=_flag("FICTIONAL_ONLY", True),  # architecture.md §11
             target_fps=float(os.environ.get("CAPTURE_TARGET_FPS", DEFAULT_TARGET_FPS)),
             demo_consent_mode=_flag("DEMO_CONSENT_MODE", False),  # ADR capture-0004
+            dev_ui=_flag("CAPTURE_DEV_UI", False),
         )

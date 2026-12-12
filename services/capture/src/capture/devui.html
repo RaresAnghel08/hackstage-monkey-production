@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artificial Faces · test local captură</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa3b2; --ok:#3fb68b; --bad:#e2655b; --accent:#6c8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 920px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+  section.off { opacity: .45; pointer-events: none; }
+  h2 { font-size: 16px; margin: 0 0 10px; }
+  label { display:block; margin: 8px 0 4px; color: var(--muted); font-size: 13px; }
+  input[type=text], textarea, select { width:100%; padding:8px 10px; border-radius:8px; border:1px solid var(--line); background:#0c0e12; color:var(--text); font:inherit; }
+  textarea { min-height: 70px; }
+  button { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--line); background: #222734; color: var(--text); font: inherit; cursor: pointer; margin: 8px 8px 0 0; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d12; font-weight: 600; }
+  button.danger { border-color: var(--bad); color: var(--bad); }
+  button:disabled { opacity: .5; cursor: default; }
+  .statement { background:#0c0e12; border:1px solid var(--line); border-radius:8px; padding:12px; white-space: pre-wrap; }
+  .row { display:flex; gap:16px; flex-wrap: wrap; align-items: flex-start; }
+  .camera { position: relative; width: 480px; max-width: 100%; aspect-ratio: 4/3; background:#000; border-radius: 10px; overflow:hidden; }
+  .camera video { width:100%; height:100%; object-fit: cover; transform: scaleX(-1); }
+  .cue { position:absolute; left:0; right:0; bottom:0; padding:12px; background:rgba(0,0,0,.6); font-size:18px; text-align:center; }
+  .angles { display:grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 8px; }
+  .angle { border:1px solid var(--line); border-radius: 8px; padding: 8px; font-size: 13px; }
+  .angle.ok { border-color: var(--ok); } .angle.bad { border-color: var(--bad); }
+  .angle b { display:block; }
+  .refs { display:grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+  .refs img, .drafts img { width:100%; border-radius: 8px; border:1px solid var(--line); }
+  .drafts { display:grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+  .status { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 1.5em; }
+  .status.err { color: var(--bad); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .pill { display:inline-block; padding:2px 8px; border-radius:99px; border:1px solid var(--line); font-size:12px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Test local: față → asset digital → imagine generată</h1>
+  <p class="sub">Doar pe acest calculator. Nimic nu se salvează în repo. <span id="mode" class="pill"></span></p>
+
+  <section id="s-consent">
+    <h2>1 · Acord</h2>
+    <div class="statement" id="statement">Se încarcă textul…</div>
+    <label for="label">Pseudonim (nu numele real)</label>
+    <input type="text" id="label" value="Test Rares" maxlength="40">
+    <label for="ref">Referință la confirmarea organizatorilor (Art. 9.2)</label>
+    <input type="text" id="ref" value="test propriu, fața mea">
+    <label><input type="checkbox" id="accept"> Am citit și accept textul de mai sus.</label>
+    <button class="primary" id="btn-start">Pornește sesiunea</button>
+    <div class="status" id="st-consent"></div>
+  </section>
+
+  <section id="s-capture" class="off">
+    <h2>2 · Filmare</h2>
+    <div class="row">
+      <div class="camera"><video id="video" autoplay playsinline muted></video><div class="cue" id="cue">Pornește camera</div></div>
+      <div style="flex:1; min-width:220px">
+        <p class="muted">Lumină din față, fără lumină puternică în spate. Întoarce capul <b>încet</b>, până la profil complet, cu expresie neutră.</p>
+        <button id="btn-cam">Pornește camera</button>
+        <button class="primary" id="btn-rec" disabled>Înregistrează (16 s)</button>
+        <label for="file">sau încarcă un clip / 5 poze</label>
+        <input type="file" id="file" accept="video/*,image/*" multiple>
+        <label><input type="checkbox" id="mirrored"> Fișierul încărcat este în oglindă</label>
+        <button id="btn-upload">Analizează fișierul</button>
+      </div>
+    </div>
+    <div class="angles" id="angles"></div>
+    <div class="status" id="st-capture"></div>
+  </section>
+
+  <section id="s-package" class="off">
+    <h2>3 · Pachet și preview privat</h2>
+    <button class="primary" id="btn-package">Construiește pachetul</button>
+    <div class="row" style="margin-top:12px">
+      <img id="turntable" alt="" style="width:220px; border-radius:10px; display:none">
+      <div class="refs" id="refs" style="flex:1"></div>
+    </div>
+    <div class="status" id="st-package"></div>
+  </section>
+
+  <section id="s-generate" class="off">
+    <h2>4 · Generare (Higgsfield Soul 2)</h2>
+    <label for="prompt">Prompt</label>
+    <textarea id="prompt">Close-up portrait in a bright modern office, soft window light, natural smile, 35mm photo</textarea>
+    <div class="row">
+      <div><label for="ar">Format</label><select id="ar"><option>1:1</option><option>4:3</option><option selected>3:4</option><option>9:16</option><option>16:9</option><option>2:3</option><option>3:2</option></select></div>
+      <div><label for="res">Rezoluție</label><select id="res"><option>720p</option><option>1080p</option></select></div>
+    </div>
+    <button class="primary" id="btn-generate">Generează</button>
+    <span class="muted" id="gen-provider"></span>
+    <div class="drafts" id="drafts"></div>
+    <div class="status" id="st-generate"></div>
+  </section>
+
+  <section id="s-erase" class="off">
+    <h2>5 · Șterge tot</h2>
+    <p class="muted">Retrage acordul: șterge cadrele, referințele, preview-ul, pachetul și imaginile generate local. Copiile trimise la Higgsfield nu pot fi șterse din API.</p>
+    <button class="danger" id="btn-erase">Retrage acordul și șterge</button>
+    <div class="status" id="st-erase"></div>
+  </section>
+</main>
+
+<script>
+const ANGLES = ["front", "three_quarter_left", "three_quarter_right", "profile_left", "profile_right"];
+const ANGLE_RO = { front: "Față", three_quarter_left: "¾ stânga", three_quarter_right: "¾ dreapta", profile_left: "Profil stânga", profile_right: "Profil dreapta" };
+const REASON_RO = {
+  no_face: "Nu ți-am văzut fața", angle_not_captured: "Unghiul lipsește: întoarce capul mai mult",
+  too_blurry: "Neclar: întoarce mai încet", too_dark: "Prea întuneric", too_bright: "Prea luminos",
+  uneven_lighting: "Lumină inegală: stai cu fața spre lumină", face_too_small: "Apropie-te de cameră",
+  face_occluded: "Ține toată fața în cadru", not_neutral: "Păstrează o expresie neutră",
+};
+const CUES = [[0, "Privește drept în cameră"], [3, "Întoarce încet capul spre STÂNGA ta…"], [6.5, "…până la profil. Revino încet la centru"],
+              [9, "Întoarce încet capul spre DREAPTA ta…"], [12.5, "…până la profil. Revino încet la centru"], [15, "Gata"]];
+const st = { session: null, asset: null, version: null, statement: null, cfg: null, stream: null };
+const $ = (id) => document.getElementById(id);
+
+async function api(path, opts = {}) {
+  const r = await fetch("/dev/api" + path, { ...opts, headers: { "X-Dev-UI": "1", ...(opts.headers || {}) } });
+  const body = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(body.detail || body || r.statusText);
+  return body;
+}
+function status(id, msg, err = false) { const el = $(id); el.textContent = msg; el.className = "status" + (err ? " err" : ""); }
+function enable(id, on = true) { $(id).classList.toggle("off", !on); }
+
+function renderReport(rep) {
+  $("angles").innerHTML = rep.angles.map(a => {
+    const ok = a.status === "accepted";
+    const why = ok ? `scor ${a.score}` : (REASON_RO[a.reason] || a.reason || "în așteptare");
+    return `<div class="angle ${ok ? "ok" : (a.status === "retake" ? "bad" : "")}"><b>${ANGLE_RO[a.angle]}</b>${ok ? "✓ " : ""}${why}</div>`;
+  }).join("");
+  if (rep.complete) {
+    status("st-capture", "Toate unghiurile sunt acceptate.");
+    enable("s-package");
+  } else if (rep.attempts > 0) {
+    status("st-capture", "Refilmează: unghiurile acceptate rămân, întoarce-te doar spre cele marcate cu roșu.");
+  }
+}
+
+async function init() {
+  st.cfg = await api("/config");
+  $("mode").textContent = st.cfg.demo_consent_mode ? "DEMO_CONSENT_MODE activ" : "Doar fictiv: pornește cu DEMO_CONSENT_MODE=true pentru fața ta";
+  st.statement = await api("/consent-statement");
+  $("statement").textContent = st.statement.text;
+}
+
+$("btn-start").onclick = async () => {
+  if (!$("accept").checked) return status("st-consent", "Bifează acordul ca să continui.", true);
+  try {
+    const body = { identity_kind: "real_creator", source: "guided_video", consent: {
+      subject_label: $("label").value, statement_version: st.statement.version, accepted: true,
+      scopes: st.statement.required_scopes, organizer_exception_ref: $("ref").value } };
+    const s = await api("/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    st.session = s.capture_session_id; st.asset = s.asset_id;
+    status("st-consent", `Sesiune ${s.capture_session_id} · acordul expiră ${new Date(s.consent_expires_at).toLocaleString("ro-RO")}`);
+    enable("s-capture"); enable("s-erase"); $("btn-start").disabled = true;
+    renderReport(await api(`/sessions/${st.session}/report`));
+  } catch (e) { status("st-consent", e.message, true); }
+};
+
+$("btn-cam").onclick = async () => {
+  try {
+    st.stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 960 }, facingMode: "user" }, audio: false });
+    $("video").srcObject = st.stream; $("btn-rec").disabled = false; $("cue").textContent = "Gata de înregistrare";
+  } catch (e) { status("st-capture", "Camera nu a pornit: " + e.message, true); }
+};
+
+$("btn-rec").onclick = async () => {
+  const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(st.stream, type ? { mimeType: type, videoBitsPerSecond: 6_000_000 } : undefined);
+  const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise(res => rec.onstop = res);
+  $("btn-rec").disabled = true; rec.start(250);
+  const t0 = performance.now();
+  const tick = setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    const cue = CUES.filter(([at]) => t >= at).pop();
+    $("cue").textContent = `${cue[1]}  (${Math.max(0, 16 - t).toFixed(0)} s)`;
+  }, 100);
+  await new Promise(r => setTimeout(r, 16000));
+  rec.stop(); await done; clearInterval(tick);
+  const ext = (rec.mimeType || "").includes("mp4") ? "mp4" : "webm";
+  await upload([new File(chunks, `capture.${ext}`, { type: rec.mimeType || "video/webm" })], false);
+  $("btn-rec").disabled = false;
+};
+
+$("btn-upload").onclick = () => {
+  const files = [...$("file").files];
+  if (!files.length) return status("st-capture", "Alege un fișier.", true);
+  upload(files, $("mirrored").checked);
+};
+
+async function upload(files, mirrored) {
+  status("st-capture", "Se analizează…");
+  const fd = new FormData(); files.forEach(f => fd.append("files", f)); fd.append("mirrored", mirrored ? "true" : "false");
+  try { renderReport(await api(`/sessions/${st.session}/frames`, { method: "POST", body: fd })); }
+  catch (e) { status("st-capture", e.message, true); }
+}
+
+$("btn-package").onclick = async () => {
+  status("st-package", "Se construiește pachetul…");
+  try {
+    const pkg = await api(`/sessions/${st.session}/package`, { method: "POST" });
+    st.version = pkg.version;
+    const base = `/dev/api/packages/${pkg.asset_id}/${pkg.version}`;
+    const img = async (url) => URL.createObjectURL(await (await fetch(url, { headers: { "X-Dev-UI": "1" } })).blob());
+    $("turntable").src = await img(`${base}/preview.webp`); $("turntable").style.display = "block";
+    $("refs").innerHTML = "";
+    for (const a of ANGLES) { const el = document.createElement("img"); el.title = ANGLE_RO[a]; el.src = await img(`${base}/refs/${a}.png`); $("refs").appendChild(el); }
+    status("st-package", `Pachet v${pkg.version} · ${pkg.content_hash.slice(0, 19)}…`);
+    enable("s-generate");
+    try { const h = await (await fetch(st.cfg.generation_url + "/health")).json(); $("gen-provider").textContent = `furnizor: ${h.provider}`; }
+    catch { $("gen-provider").textContent = "serverul de generare nu răspunde la " + st.cfg.generation_url; }
+  } catch (e) { status("st-package", e.message, true); }
+};
+
+$("btn-generate").onclick = async () => {
+  status("st-generate", "Se generează (poate dura un minut)…"); $("btn-generate").disabled = true;
+  try {
+    const r = await fetch(st.cfg.generation_url + "/drafts", { method: "POST", headers: { "Content-Type": "application/json", "X-Dev-UI": "1" },
+      body: JSON.stringify({ asset_id: st.asset, version: st.version, prompt: $("prompt").value, aspect_ratio: $("ar").value, resolution: $("res").value }) });
+    const d = await r.json(); if (!r.ok) throw new Error(d.error || r.statusText);
+    for (const f of d.files) { const el = document.createElement("img"); el.src = `${st.cfg.generation_url}/drafts/${d.draft_id}/${f}`; $("drafts").prepend(el); }
+    status("st-generate", `Draft ${d.draft_id} · ${d.provider} · ${(d.duration_ms / 1000).toFixed(1)} s`);
+  } catch (e) { status("st-generate", e.message, true); }
+  $("btn-generate").disabled = false;
+};
+
+$("btn-erase").onclick = async () => {
+  try {
+    const r = await api(`/assets/${st.asset}/withdraw`, { method: "POST" });
+    try { await fetch(`${st.cfg.generation_url}/assets/${st.asset}`, { method: "DELETE", headers: { "X-Dev-UI": "1" } }); } catch {}
+    st.stream?.getTracks().forEach(t => t.stop());
+    ["s-capture", "s-package", "s-generate"].forEach(id => enable(id, false));
+    $("refs").innerHTML = ""; $("drafts").innerHTML = ""; $("turntable").style.display = "none";
+    status("st-erase", `Șters: ${r.erased_sessions.length} sesiune(i), pachetul și imaginile locale.`);
+  } catch (e) { status("st-erase", e.message, true); }
+};
+
+init().catch(e => status("st-consent", e.message, true));
+</script>
+</body>
+</html>

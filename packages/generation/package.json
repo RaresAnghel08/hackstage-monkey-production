@@ -1,0 +1,25 @@
+{
+  "name": "@artificial-faces/generation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Generation adapters (architecture.md section 10). First provider: Higgsfield Soul 2.",
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "generate": "tsx src/cli.ts",
+    "test": "tsx --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@higgsfield/client": "^0.2.6",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}
