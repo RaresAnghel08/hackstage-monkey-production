@@ -51,10 +51,15 @@ function render(input: Buffer | string, args: string[], filter: string, video: b
         ...output,
         "pipe:1",
       ],
-      { timeout: 45000, stdio: ["pipe", "pipe", "ignore"] },
+      { timeout: 45000, stdio: ["pipe", "pipe", "pipe"] },
     );
     const chunks: Buffer[] = [];
     let size = 0;
+    // Keep the tail of ffmpeg's own error output for server logs and /api/health; callers show users a generic message.
+    let errTail = "";
+    child.stderr.on("data", (chunk: Buffer) => {
+      errTail = (errTail + chunk.toString("utf8")).slice(-600);
+    });
     child.stdout.on("data", (chunk: Buffer) => {
       size += chunk.length;
       if (size > 25000000) child.kill();
@@ -63,7 +68,9 @@ function render(input: Buffer | string, args: string[], filter: string, video: b
     child.stdin.on("error", reject);
     child.once("error", reject);
     child.once("close", (code) =>
-      code === 0 && size ? resolve(Buffer.concat(chunks)) : reject(new Error("Media conversion failed")),
+      code === 0 && size
+        ? resolve(Buffer.concat(chunks))
+        : reject(new Error(`Media conversion failed (exit ${code}): ${errTail.trim().split(/\r?\n/).slice(-3).join(" | ")}`)),
     );
     child.stdin.end(typeof input === "string" ? undefined : input);
   });
