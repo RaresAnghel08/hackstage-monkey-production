@@ -165,7 +165,7 @@ Every action, nav item, status and empty state gets an icon. Icons are part of t
 
 | Property | Rule |
 | --- | --- |
-| Stroke | 1.5px, round caps and joins. Never filled, except the play glyph on media tiles. |
+| Stroke | 1.5px, round caps and joins. Never filled, except the play glyph on media tiles and the pressed state of Like (`--blush-200` fill, `--blush-ink` stroke) and Save (`--butter-200` fill, `--butter-ink` stroke) in the marketplace. These two are reaction states, a deliberate exception to the hue roles in 2.2. |
 | Sizes | 16px inline with Small text, 20px default UI, 24px nav and empty states, 32px or 48px empty-state heroes |
 | Color | `currentColor`. Inherits `--fg` or `--fg-muted`. Never its own color. |
 | Inactive | `--fg-subtle` |
@@ -191,6 +191,11 @@ Canonical icon map. Use these for these meanings everywhere:
 | Brand workspace | `Building2` |
 | Search | `Search` |
 | Shortlist, save | `Bookmark` |
+| Like | `Heart` |
+| Location, country | `MapPin` |
+| Followers, audience | `Users` |
+| Send prompt | `ArrowUp` |
+| Clear, close | `X` |
 | License, permission | `FileCheck2` |
 | Approve | `Check` |
 | Decline | `X` |
@@ -209,6 +214,8 @@ Canonical icon map. Use these for these meanings everywhere:
 | External link | `ArrowUpRight` |
 | Back, next | `ChevronLeft`, `ChevronRight` |
 
+Until `lucide-react` and its ADR land, glyphs are inlined from lucide's paths in `apps/web/src/components/Icon.tsx`. Call sites use `<Icon name>` either way.
+
 Do not invent a second icon for a meaning in this table. If a meaning is missing, add it to this table in the same PR.
 
 Do not use emoji as icons. Do not use ElevenLabs' icons or logo.
@@ -226,7 +233,7 @@ Do not use emoji as icons. Do not use ElevenLabs' icons or logo.
 | Ghost | no fill, `--fg-muted` text, `--overlay-5` on hover | tertiary, toolbar |
 | Danger | `--surface` fill, 1px `--status-danger`, danger text | Decline, Delete. Never a solid red fill. |
 
-Hover: primary goes to `#1A1A1A`; secondary to `--surface-stone`. Disabled: `--fg-subtle` text on `--surface-stone`, no pointer. Focus: 2px `--fg` ring with 2px `--bg` offset, always visible.
+Hover: every button (all variants, icon buttons included) takes a random `-200` pastel from section 2.2 as its background, a different one from its last hover, with `--fg` text (`HoverTint.tsx`). Nothing moves, scales or lifts on hover anywhere on the site. Navigation links get a 1px `currentColor` underline that draws in from the left, and the same underline marks the current page. Disabled: `--fg-subtle` text on `--surface-stone`, no pointer. Focus: 2px `--fg` ring with 2px `--bg` offset, always visible.
 
 **Tabs (segmented):** stone track (`--surface-stone`, pill), active segment white pill with 1px `--border`, icon + label. Used for the main creator/brand switchers and catalog sections.
 

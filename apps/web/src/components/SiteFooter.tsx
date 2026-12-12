@@ -1,6 +1,9 @@
+import Link from "next/link";
+
 const LINKS = [
-  { label: "Library", href: "#library" },
-  { label: "Consent", href: "#consent" },
+  { label: "Marketplace", href: "/marketplace" },
+  { label: "Library", href: "/#library" },
+  { label: "Consent", href: "/#consent" },
   { label: "Contact", href: "#" },
 ] as const;
 
@@ -14,9 +17,9 @@ export function SiteFooter() {
         </div>
         <nav className="footer-nav" aria-label="Footer">
           {LINKS.map((link) => (
-            <a key={link.label} href={link.href}>
+            <Link key={link.label} href={link.href}>
               {link.label}
-            </a>
+            </Link>
           ))}
         </nav>
       </div>

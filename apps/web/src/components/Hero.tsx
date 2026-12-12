@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export function Hero() {
   return (
     <section className="hero" id="top">
@@ -13,11 +15,11 @@ export function Hero() {
       </p>
       <div className="hero-actions">
         <a className="btn btn-solid btn-lg" href="#">
-          Get started
+          Sign up
         </a>
-        <a className="btn btn-outline btn-lg" href="#library">
-          Browse the library
-        </a>
+        <Link className="btn btn-outline btn-lg" href="/marketplace">
+          Explore marketplace
+        </Link>
       </div>
     </section>
   );
