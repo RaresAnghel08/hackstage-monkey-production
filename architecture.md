@@ -38,7 +38,7 @@ Creators capture their own likeness, pass verification, review a private preview
 | I-1 | **Consent gates everything.** No listing is visible, no draft is generated and nothing is exported unless the creator explicitly opted in, verification passed, the listing is active and the use falls inside the license terms. | `policy` module (section 8). Every path calls it; no path duplicates it. |
 | I-2 | **Identity data and marketplace data are separated.** Raw captures, verification documents, liveness results and biometric templates live in the `identity_private` store, which the marketplace cannot read. | Separate DB schema, separate buckets, separate service credentials (section 9). |
 | I-3 | **The identity package never contains raw captures or verification documents.** It holds only approved references, preview, provenance and permitted uses. | Package builder in `capture`; JSON Schema validation in CI. |
-| I-4 | **Asset versions are immutable.** Any change to reference material creates a new version. Nothing edits a published version in place. | Content hash + `version` monotonic per `asset_id`; DB constraint. |
+| I-4 | **Asset versions are immutable.** Any change to reference material creates a new version. Nothing edits a published version's core in place; only the two bindings in §7.1 attach later. | Content hash + `version` monotonic per `asset_id`; DB constraint. |
 | I-5 | **Approvals pin exact inputs.** An approval binds the creative's file fingerprint (SHA-256), the asset version, brand, campaign, placements, territory and term. A changed file needs a new approval. | `licensing` module. |
 | I-6 | **No unapproved export.** Download links and exports exist only for approved creatives, are recipient-scoped and expire. | `policy.canExport()` + signed URLs. |
 | I-7 | **Withdrawal propagates.** A pause or withdrawal hides the listing, blocks new requests and generation, cancels queued jobs where possible and expires pending links, within one processing cycle. | `creator.withdrawn` / `listing.paused` events (section 7.2). |
@@ -163,6 +163,8 @@ The identity package is the hand-off from **capture** to everything else. Fields
   "provider_handles": {}             // e.g. { "higgsfield_soul_id": "..." }: integration detail, never the source of truth
 }
 ```
+
+**Core and bindings.** Every field except `permitted_uses_ref` and `provider_handles` is the immutable **core**, and `content_hash` covers the core (without `version` and `created_at`). The two **bindings** are stored apart from the version record and merged when the package is served: the listing is bound per asset, provider handles per version. Binding never creates a version; withdrawal removes both. `provenance.pipeline_version` also names the capture threshold version that accepted the frames.
 
 Rules: additive fields are a minor change; renames, removals and meaning changes need `identity-package/v2` and a migration note. Raw frames, verification results and biometric templates are never fields here (I-3).
 
