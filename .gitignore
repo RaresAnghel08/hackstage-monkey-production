@@ -22,3 +22,7 @@ captures/
 *.egg-info/
 .coverage
 htmlcov/
+
+# Capture: local model and dev storage
+services/capture/models/*.task
+.capture-data/

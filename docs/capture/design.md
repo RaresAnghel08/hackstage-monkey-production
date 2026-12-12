@@ -1,6 +1,6 @@
 # Capture: from a face scan to an identity package
 
-**Module:** `capture` (architecture.md §4) · **Owner:** Rares · **Status:** Draft v0.1 · **Date:** 2026-12-12
+**Module:** `capture` (architecture.md §4) · **Owner:** Rares · **Status:** Draft v0.2 (S1–S8 and S10 implemented in `services/capture`) · **Date:** 2026-12-12
 
 This document designs how a creator's face becomes a **digital asset**: the versioned `identity-package/v1` that the marketplace, licensing and generation modules consume. It follows architecture.md; where they disagree, architecture.md wins and this doc gets fixed.
 
@@ -56,6 +56,8 @@ This document designs how a creator's face becomes a **digital asset**: the vers
                                                   S10 retention ─ delete raw frames/templates
 ```
 
+Uploads go to `POST /capture-sessions/{id}/frames` as one video or up to twelve photos. The clip is deleted right after analysis, and only the best frame per angle is written to C3, so the selector streams frames and never holds more than five full frames in memory.
+
 Every stage is a job in the `jobs` table (ADR-0003) keyed by `(capture_session_id, stage, input_hash)`, so retries are idempotent and a crashed worker resumes.
 
 ### Session state machine
@@ -82,6 +84,8 @@ Pose comes from MediaPipe Face Landmarker's facial transformation matrix (Apache
 
 Frames between bins are discarded, not forced into the nearest bin.
 
+Frames must be unmirrored. Browsers mirror the selfie preview with CSS, but recorded `getUserMedia` frames are not mirrored. Clients that send mirrored media set `mirrored=true` and ingest flips it back before analysis.
+
 ### 3.2 Frame quality checks
 
 All checks run on the face crop, are deterministic, and return a named reason the UI can translate. Thresholds live in a versioned config (`capture-thresholds/v1`) recorded in provenance, so a package can always be traced to the rules that accepted it.
@@ -92,10 +96,12 @@ All checks run on the face crop, are deterministic, and return a named reason th
 | Exposure | Mean luminance; share of clipped pixels | 70–190; ≤ 5 % at either end | "Too dark" / "Too bright" |
 | Even lighting | Luminance ratio of darker / brighter face half (front and ¾ only) | ≥ 0.6 | "Light is uneven, face a window or lamp" |
 | Face size | Face box height in pixels | ≥ 400 | "Move closer" |
-| Occlusion | Mean landmark presence/visibility | ≥ 0.8 | "Something covers your face" |
+| Framing / occlusion | Share of face landmarks inside the frame | ≥ 0.8 | "Keep your whole face in view" |
 | Neutral expression | Blendshapes `jawOpen`, `mouthSmileLeft/Right` | each ≤ 0.3 | "Keep a neutral expression" |
 
 These numbers are starting points. The alpha calibrates them against human labels (test plan §4).
+
+**Known gap:** MediaPipe Face Landmarker always predicts a full mesh and does not report true occlusion (a hand, mask or hair over the face). The framing check only catches faces cut off by the frame edge. A dedicated occlusion check, or human review of the private preview, covers this until then.
 
 ### 3.3 Selection
 
@@ -107,7 +113,7 @@ All selected references must be the same person: pairwise face-embedding similar
 
 ### 3.5 Normalization
 
-Align on eye landmarks, crop square with a fixed margin, resize to 2048 px (never upscale past 2×; reject below 512 px per schema), convert to sRGB PNG, strip all metadata. SHA-256 per reference.
+Level the line between the outer eye corners (landmarks 33 and 263, measured in image space so no 3D sign convention is involved), crop square with a fixed margin, resize to 2048 px (never upscale past 2×; reject below 512 px per schema), convert to sRGB PNG, strip all metadata. SHA-256 per reference.
 
 ### 3.6 Package build and versioning
 

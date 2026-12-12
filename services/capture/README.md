@@ -2,25 +2,69 @@
 
 Turns a creator's face scan into a versioned `identity-package/v1`. Design: [docs/capture/design.md](../../docs/capture/design.md). Tests: [docs/capture/test-plan.md](../../docs/capture/test-plan.md). Rules: [architecture.md](../../architecture.md).
 
-## What exists now
+## Pipeline map
 
-Pure, tested logic for pipeline stages S2–S4 and S8:
+| Stage | File | What it does |
+| --- | --- | --- |
+| S1 ingest | `ingest.py` | Samples a clip at ~8 fps (OpenCV) or decodes photos (EXIF orientation applied, metadata dropped). Flips mirrored media back. |
+| S2 analyze | `analyzer.py`, `pose.py` | MediaPipe Face Landmarker → yaw/pitch/roll in our convention, face box, eye-line roll, blendshapes, grayscale face crop. |
+| S2 checks | `quality.py`, `thresholds.py` | Sharpness, exposure, lighting, size, framing, expression, each with a named reason. |
+| S3–S4 | `coverage.py`, `selection.py` | Five angle bins; streaming selector keeps the best frame per angle and reports what to retake. |
+| S5 | `verify.py` | Identity consistency. Default verifier passes fictional/synthetic only and blocks real creators until a provider is wired in. |
+| S6 | `normalize.py` | Levels the eyes, square crop, ≤ 2048 px (≤ 2× upscale, ≥ 512 px), PNG without metadata, SHA-256. |
+| S7 | `preview.py` | Animated WebP turntable from the references. |
+| S8 | `package.py` | Content hash, immutable versions, core vs bindings, schema validation, `FICTIONAL_ONLY` guard. |
+| S10 | `service.py` | Purges raw frames after 7 days (packaged) or 24 h (abandoned), and on `creator.withdrawn`. |
+| — | `service.py`, `session.py`, `events.py` | Session state machine, retakes, outbox events. |
+| — | `storage.py` | Buckets per data class (`raw-captures` C3, `identity-packages` C2), path-traversal safe. |
+| — | `api.py`, `app.py` | Internal FastAPI routes (architecture.md §7.3) behind `X-Internal-Token`. |
+| — | `cli.py`, `model.py` | Local runs and model download. |
 
-| File | Stage |
-| --- | --- |
-| `thresholds.py` | Versioned quality thresholds (`capture-thresholds/v1`) |
-| `quality.py` | Sharpness, exposure, lighting, size, occlusion and expression checks with named reasons |
-| `coverage.py` | Head pose → one of five standard angles |
-| `selection.py` | Best frame per angle and a per-angle retake report |
-| `package.py` | Content hashing, immutable versioning, schema validation, `FICTIONAL_ONLY` guard |
-| `ids.py` | Prefixed ULIDs |
+Only the best frame per angle is ever written to C3. The uploaded clip is deleted as soon as it has been analyzed.
 
-Not built yet: MediaPipe analyzer adapter (produces `FaceObservation`), video ingest, normalization, FastAPI routes, Postgres jobs, 3D backends.
-
-## Run the tests
+## Setup
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\python -m pip install -e ".[dev]"
+.venv\Scripts\python -m capture.cli fetch-model
+```
+
+`fetch-model` downloads `face_landmarker.task` (Apache-2.0, from Google's MediaPipe model storage) into `models/`, which git ignores.
+
+## Run
+
+Analyze a fictional clip or a set of generated character images, and build a local package:
+
+```powershell
+.venv\Scripts\python -m capture.cli analyze clip.mp4 --package-dir out
+```
+
+```powershell
+.venv\Scripts\python -m capture.cli analyze front.png l34.png r34.png lprof.png rprof.png --source generated --package-dir out
+```
+
+Start the internal API (the web app proxies to it):
+
+```powershell
+$env:CAPTURE_INTERNAL_TOKEN = "<at least 16 random characters>"; .venv\Scripts\uvicorn capture.app:create_default_app --factory --port 8100
+```
+
+Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8).
+
+## Test
+
+```powershell
 .venv\Scripts\python -m pytest
 ```
+
+The MediaPipe integration test runs once the model is downloaded. Golden clips run when `CAPTURE_GOLDEN_DIR` points to a folder of fictional or consented clips with `.expected.json` files (never commit them).
+
+## Not built yet
+
+- Postgres repositories, outbox and job table (in-memory versions stand in; ADR-0003).
+- S3 storage adapter (same interface as `LocalStorage`).
+- A real identity verifier for real creators (liveness + face compare via a vetted provider).
+- 3D reconstruction backends and the evaluation harness (ADR capture-0002).
+- Browser-side capture UI with live guidance (owned by the web module, uses the same pose convention).
+- True occlusion detection: MediaPipe Face Landmarker does not report hands or masks over the face; `landmark_visibility` only measures framing.

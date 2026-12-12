@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 import jsonschema
 import pytest
 
+from capture.domain import ANGLE_ORDER
 from capture.ids import is_id, new_id
 from capture.package import (
     FictionalOnlyViolation,
@@ -15,7 +16,6 @@ from capture.package import (
     find_forbidden_keys,
     load_schema,
 )
-from capture.types import ANGLE_ORDER
 
 NOW = datetime(2026, 12, 12, 10, 0, tzinfo=UTC)
 

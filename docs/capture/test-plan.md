@@ -38,6 +38,13 @@
 | P5 | Fewer than three references | Rejected by schema |
 | J1 | Stage retried after crash | No duplicate frames, versions or events |
 | R1 | Purge job after review window | Raw frames gone, package intact |
+| A1 | MediaPipe result with known transform matrix | Yaw/pitch/roll recovered; positive yaw = nose to image right |
+| A2 | Landmarks partly outside the frame | Framing score drops below threshold |
+| V1 | Clip covering only one side, then a retake of the other side | `needs_retake` with the right angles, then `ready_for_review`; earlier angles kept |
+| V2 | Analyzer crashes mid-clip | Session back to its previous state, nothing written to C3 |
+| V3 | Upload after analysis | Uploaded clip deleted; at most one stored frame per angle |
+| W1 | `creator.withdrawn` | Raw frames and provider/listing bindings removed |
+| API1 | Missing or wrong `X-Internal-Token` | 401 |
 
 ## 4. Calibration and fairness
 

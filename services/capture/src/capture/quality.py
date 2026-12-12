@@ -6,8 +6,8 @@ import numpy as np
 from numpy.typing import NDArray
 
 from capture.coverage import yaw_closeness
+from capture.domain import Angle, FaceObservation, Reason
 from capture.thresholds import DEFAULT_THRESHOLDS, Thresholds
-from capture.types import Angle, FaceObservation, Reason
 
 EXPRESSION_KEYS = ("jawOpen", "mouthSmileLeft", "mouthSmileRight")
 LIGHTING_CHECKED = {Angle.FRONT, Angle.THREE_QUARTER_LEFT, Angle.THREE_QUARTER_RIGHT}

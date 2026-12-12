@@ -20,7 +20,7 @@ from typing import Any, Literal
 import jsonschema
 
 from capture import PIPELINE_VERSION
-from capture.types import ANGLE_ORDER, Angle
+from capture.domain import ANGLE_ORDER, Angle
 
 SCHEMA_ID = "identity-package/v1"
 IdentityKind = Literal["real_creator", "fictional", "synthetic"]

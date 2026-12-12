@@ -44,6 +44,10 @@ class FaceObservation:
 
     Pose convention: yaw > 0 means the subject turned toward their own left.
     `face_crop` is the grayscale (H, W) or RGB (H, W, 3) crop of the face box.
+    `face_box` is (x, y, width, height) in full-frame pixels; `eye_roll_deg` is the angle of
+    the outer-eye-corner line in image space (0 = level), used to align references.
+    `landmark_visibility` from MediaPipe is the share of landmarks inside the frame: Face
+    Landmarker does not report true occlusion (hands, masks), see docs/capture/design.md.
     """
 
     frame_id: str
@@ -54,3 +58,14 @@ class FaceObservation:
     landmark_visibility: float
     face_crop: NDArray[np.generic]
     blendshapes: dict[str, float] = field(default_factory=dict)
+    face_box: tuple[int, int, int, int] | None = None
+    eye_roll_deg: float = 0.0
+
+
+@dataclass(frozen=True)
+class Frame:
+    """One decoded RGB frame (H, W, 3, uint8), never mirrored (see ingest.py)."""
+
+    frame_id: str
+    rgb: NDArray[np.uint8]
+    timestamp_ms: int | None = None

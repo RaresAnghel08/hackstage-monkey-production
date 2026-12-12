@@ -1,7 +1,7 @@
 import numpy as np
 
+from capture.domain import Angle, Reason
 from capture.quality import assess, exposure, lighting_ratio, sharpness, to_gray
-from capture.types import Angle, Reason
 from conftest import box_blur, checkerboard, observation
 
 

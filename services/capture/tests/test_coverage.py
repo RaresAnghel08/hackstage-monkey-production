@@ -1,7 +1,7 @@
 import pytest
 
 from capture.coverage import classify_angle, yaw_closeness
-from capture.types import Angle
+from capture.domain import Angle
 
 
 @pytest.mark.parametrize(

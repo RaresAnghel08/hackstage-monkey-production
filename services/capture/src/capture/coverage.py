@@ -1,6 +1,6 @@
 """Map head pose to one of the five standard reference angles (design.md §3.1)."""
 
-from capture.types import Angle
+from capture.domain import Angle
 
 MAX_ABS_PITCH = 15.0
 MAX_ABS_ROLL = 20.0

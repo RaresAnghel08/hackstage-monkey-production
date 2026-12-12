@@ -1,5 +1,5 @@
+from capture.domain import Angle, Reason
 from capture.selection import select_references
-from capture.types import Angle, Reason
 from conftest import box_blur, checkerboard, observation
 
 POSES = {
