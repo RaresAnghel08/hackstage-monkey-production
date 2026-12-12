@@ -203,3 +203,20 @@ describe("isMediaPipeInfoLog", () => {
     expect(isMediaPipeInfoLog([])).toBe(false);
   });
 });
+
+it("accepts the same focused left view at two resolutions and rejects defocus", () => {
+  function check(scale: number, softness: number) {
+    const height = 260 * scale, width = 192 * scale;
+    const data = Float32Array.from({ length: width * height }, (_, i) => {
+      // Alternating contours with the same relative edge width at either resolution.
+      const distance = Math.abs((i % width) / scale % 48 - 24) - 12;
+      return 128 + 50 * Math.tanh(distance / softness);
+    });
+    return issuesFor("left", { ...good, pose: { yaw: 50, pitch: 0, roll: 0 },
+      faceHeightPx: height, sharpness: sharpness({ width, height, data }) });
+  }
+  expect(check(1, .6)).toEqual([]);
+  expect(check(1.5, .6)).toEqual([]);
+  expect(check(3, .6)).toEqual([]);
+  expect(check(3, 4)).toContain("too_blurry");
+});

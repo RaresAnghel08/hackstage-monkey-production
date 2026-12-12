@@ -4,7 +4,7 @@
 // shadowed, clipped or outside its angle. They decide when to take each photo and what to tell
 // the person. The numbers are starting values; calibrate them on real captures.
 
-export const THRESHOLDS_VERSION = "web-capture/v1";
+export const THRESHOLDS_VERSION = "web-capture/v2";
 
 export const THRESHOLDS = {
   minSharpness: 100, // variance of the 4-neighbour Laplacian on the grayscale face crop
@@ -85,15 +85,24 @@ export function grayFromRgba(rgba: ArrayLike<number>, width: number, height: num
 /** Variance of the 4-neighbour Laplacian. Higher is sharper. */
 export function sharpness(g: Gray): number {
   const { width: w, height: h, data } = g;
-  if (w < 3 || h < 3) return 0;
+  // Measure edges at a fixed fraction of face height. A one-pixel step
+  // otherwise penalizes larger captures. Interpolate between pixel offsets
+  // so a small change in framing cannot suddenly double the step.
+  const referenceHeight = 192; // evaluation scale, independent of minimum input size
+  const step = Math.max(1, h / referenceHeight);
+  const near = Math.floor(step), far = Math.ceil(step);
+  const fraction = step - near;
+  if (w <= 2 * far || h <= 2 * far) return 0;
+  function neighbors(i: number, d: number) {
+    return data[i - w*d]! + data[i + w*d]! + data[i - d]! + data[i + d]!;
+  }
   let sum = 0;
   let sumSq = 0;
   let n = 0;
-  for (let y = 1; y < h - 1; y++) {
-    for (let x = 1; x < w - 1; x++) {
+  for (let y = far; y < h - far; y++) {
+    for (let x = far; x < w - far; x++) {
       const i = y * w + x;
-      const lap =
-        (data[i - w] ?? 0) + (data[i + w] ?? 0) + (data[i - 1] ?? 0) + (data[i + 1] ?? 0) - 4 * (data[i] ?? 0);
+      const lap = (1 - fraction) * neighbors(i, near) + fraction * neighbors(i, far) - 4 * data[i]!;
       sum += lap;
       sumSq += lap * lap;
       n++;

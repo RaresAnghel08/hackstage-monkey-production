@@ -19,14 +19,13 @@ export default async function BecomeAModelPage() {
   const { user, db } = await requireAccount("creator", "/become-a-model");
   const { state } = await loadCreator(db, user.id, user.emailVerified);
   if (!state.milestones.capture) {
-    const missing = state.steps.find((s) => (s.id === "about" || s.id === "consent") && s.status !== "done");
-    redirect(`/creator/onboarding?step=${missing?.id ?? "about"}&next=${encodeURIComponent("/become-a-model")}`);
+    redirect(`/creator/onboarding?step=consent&next=${encodeURIComponent("/become-a-model")}`);
   }
   return (
     <div className="frame">
       <SiteHeader />
       <main className="become">
-        <FaceCapture />
+        <FaceCapture owner={"scan:" + user.id} />
       </main>
       <SiteFooter />
     </div>

@@ -32,13 +32,13 @@ function filterMediaPipeInfoLogs(): void {
   };
 }
 
-export async function createFaceLandmarker(): Promise<FaceLandmarker> {
+export async function createFaceLandmarker(runningMode: "VIDEO" | "IMAGE" = "VIDEO"): Promise<FaceLandmarker> {
   filterMediaPipeInfoLogs();
   const { FaceLandmarker, FilesetResolver } = await import("@mediapipe/tasks-vision");
   const fileset = await FilesetResolver.forVisionTasks(WASM_BASE);
   const options = (delegate: "GPU" | "CPU") => ({
     baseOptions: { modelAssetPath: MODEL_URL, delegate },
-    runningMode: "VIDEO" as const,
+    runningMode,
     numFaces: 2, // two, so a second person in frame can be reported
     outputFaceBlendshapes: true,
     outputFacialTransformationMatrixes: true,

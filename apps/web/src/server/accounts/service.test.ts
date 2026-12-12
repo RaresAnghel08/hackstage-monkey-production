@@ -4,7 +4,7 @@ import { getDb, withIdentityPrivate } from "../db/client";
 import { identityCheck } from "../db/schema";
 import { createTestUser, deleteTestUser, ownerSql } from "../test-support";
 import {
-  assignSelfAsReviewer, grantCreatorConsent, loadBrand, loadCreator, runCreatorVerification,
+  assignSelfAsReviewer, confirmReadyToCapture, loadBrand, loadCreator, runCreatorVerification, recordLocalModel,
   runRepresentativeVerification, saveBrandCompany, saveBrandProfile, saveCreatorAbout, saveCreatorProfile,
 } from "./service";
 
@@ -29,26 +29,40 @@ async function makeUser(accountType: "creator" | "brand") {
 }
 
 describe("creator flow", () => {
-  it("walks every step in order, with audit rows and a private verification record", async () => {
+  it("reaches capture with one step, then publishes after name, city and verification", async () => {
     const c1 = await makeUser("creator");
-    expect((await loadCreator(h.db, c1, true)).state.next).toBe("about");
-
-    expect(await saveCreatorAbout(h.db, c1, { displayName: "Fictional Fiona", city: "Cluj-Napoca", adult: false })).toMatchObject({ ok: false });
-    expect(await grantCreatorConsent(h.db, c1, { ownsLikeness: true, permissionToSubmit: true })).toMatchObject({ ok: false });
+    expect((await loadCreator(h.db, c1, true)).state.next).toBe("consent");
     expect(await runCreatorVerification(h.db, c1, true)).toMatchObject({ ok: false });
+    expect(await recordLocalModel(h.db, c1, true)).toMatchObject({ ok: false });
 
-    expect(await saveCreatorAbout(h.db, c1, { displayName: "Fictional Fiona", city: "Cluj-Napoca", adult: true })).toEqual({ ok: true });
-    expect(await grantCreatorConsent(h.db, c1, { ownsLikeness: true, permissionToSubmit: false })).toMatchObject({ ok: false });
-    expect(await grantCreatorConsent(h.db, c1, { ownsLikeness: true, permissionToSubmit: true })).toEqual({ ok: true });
+    const ready = { adult: true, ownsLikeness: true, permissionToSubmit: true };
+    expect(await confirmReadyToCapture(h.db, c1, { ...ready, adult: false })).toMatchObject({ ok: false });
+    expect(await confirmReadyToCapture(h.db, c1, { ...ready, permissionToSubmit: false })).toMatchObject({ ok: false });
+    expect(await confirmReadyToCapture(h.db, c1, ready)).toEqual({ ok: true });
+    expect(await confirmReadyToCapture(h.db, c1, ready)).toEqual({ ok: true }); // idempotent
+
+    let s = await loadCreator(h.db, c1, true);
+    expect(s.state.milestones.capture).toBe(true);
+    expect(s.state.complete).toBe(true);
+    expect(s.profile.displayName).toBeNull();
+
+
+    expect(await recordLocalModel(h.db, c1, true)).toEqual({ ok: true });
+
+    expect(await saveCreatorAbout(h.db, c1, { displayName: "F", city: "Cluj-Napoca" })).toMatchObject({ ok: false });
+    expect(await saveCreatorAbout(h.db, c1, { displayName: "Fictional Fiona", city: "Cluj-Napoca" })).toEqual({ ok: true });
     expect(await runCreatorVerification(h.db, c1, false)).toMatchObject({ ok: false });
     expect(await runCreatorVerification(h.db, c1, true)).toEqual({ ok: true });
 
-    const s = await loadCreator(h.db, c1, true);
-    expect(s.state.complete).toBe(true);
-    expect(s.profile.listingStatus).toBe("none");
+    s = await loadCreator(h.db, c1, true);
+    expect(s.state.milestones.publish).toBe(true);
+    expect(s.profile).toMatchObject({ modelStatus: "ready", listingStatus: "none" });
+    expect(s.profile.modelReadyAt).not.toBeNull();
 
     const events = await auditEventsFor(c1);
-    expect(events).toEqual(expect.arrayContaining(["creator.adult_confirmed", "creator.consent_granted", "creator.verification_passed"]));
+    expect(events.filter((e) => e === "creator.adult_confirmed")).toHaveLength(1);
+    expect(events.filter((e) => e === "creator.consent_granted")).toHaveLength(1);
+    expect(events).toEqual(expect.arrayContaining(["creator.model_generated", "creator.verification_passed"]));
 
     const checks = await withIdentityPrivate((tx) => tx.select().from(identityCheck).where(eq(identityCheck.subjectId, s.profile.id)));
     expect(checks).toHaveLength(1);
@@ -64,21 +78,22 @@ describe("creator flow", () => {
 
   it("saves profile extras without touching the adult confirmation, and audits it", async () => {
     const c3 = await makeUser("creator");
-    const base = { displayName: "", city: "", countryCode: "", bio: "", languages: [] as string[], socialHandle: "" };
-    expect(await saveCreatorProfile(h.db, c3, { ...base, bio: "x".repeat(281) })).toMatchObject({ ok: false });
+    const base = { displayName: "", city: "", countryCode: "", languages: [] as string[], socialLinks: [] as string[] };
     expect(await saveCreatorProfile(h.db, c3, { ...base, languages: ["xx"] })).toMatchObject({ ok: false });
-    expect(await saveCreatorProfile(h.db, c3, { ...base, socialHandle: "not a handle!" })).toMatchObject({ ok: false });
+    expect(await saveCreatorProfile(h.db, c3, { ...base, socialLinks: ["not a link"] })).toMatchObject({ ok: false });
     expect(await saveCreatorProfile(h.db, c3, { ...base, countryCode: "ZZ" })).toMatchObject({ ok: false });
 
-    expect(await saveCreatorAbout(h.db, c3, { displayName: "Fictional Fay", city: "Iasi", adult: true })).toEqual({ ok: true });
+    expect(await confirmReadyToCapture(h.db, c3, { adult: true, ownsLikeness: true, permissionToSubmit: true })).toEqual({ ok: true });
+    expect(await saveCreatorAbout(h.db, c3, { displayName: "Fictional Fay", city: "Iasi" })).toEqual({ ok: true });
     const before = (await loadCreator(h.db, c3, true)).profile.adultConfirmedAt;
     expect(await saveCreatorProfile(h.db, c3, { ...base, displayName: "", city: "Iasi" })).toMatchObject({ ok: false });
     expect(await saveCreatorProfile(h.db, c3, {
-      displayName: "Fay F.", city: "Iasi", countryCode: "ro", bio: "Calm on camera.", languages: ["ro", "en", "ro"], socialHandle: "@fictional.fay",
+      displayName: "Fay F.", city: "Iasi", countryCode: "ro", languages: ["ro", "en", "ro"], socialLinks: ["instagram.com/fictional.fay", "https://www.tiktok.com/@fictional.fay"],
     })).toEqual({ ok: true });
 
     const s = await loadCreator(h.db, c3, true);
-    expect(s.profile).toMatchObject({ displayName: "Fay F.", countryCode: "RO", languages: "ro,en", socialHandle: "fictional.fay" });
+    expect(s.profile).toMatchObject({ displayName: "Fay F.", countryCode: "RO", languages: "ro,en" });
+    expect(s.profile.socialLinks.map((l) => l.platform)).toEqual(["instagram", "tiktok"]);
     expect(s.profile.adultConfirmedAt).toEqual(before);
     expect(s.state.steps.find((x) => x.id === "profile")?.status).toBe("done");
     expect(await auditEventsFor(c3)).toContain("creator.profile_updated");

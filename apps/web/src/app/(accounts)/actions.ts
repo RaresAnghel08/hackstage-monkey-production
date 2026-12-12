@@ -6,7 +6,7 @@ import { flags } from "@/lib/flags";
 import { safeNext } from "@/lib/safe-next";
 import { requireAccount } from "@/server/accounts/session";
 import {
-  assignSelfAsReviewer, grantCreatorConsent, loadCreator, runCreatorVerification, runRepresentativeVerification,
+  assignSelfAsReviewer, confirmReadyToCapture, loadCreator, recordLocalModel, runCreatorVerification, runRepresentativeVerification,
   saveBrandCompany, saveBrandProfile, saveCreatorAbout, saveCreatorProfile, type Result,
 } from "@/server/accounts/service";
 
@@ -35,12 +35,25 @@ async function finishProfile(r: Result, path: string): Promise<FormState> {
 
 export async function creatorAboutAction(_: FormState, f: FormData): Promise<FormState> {
   const { user, db } = await requireAccount("creator");
-  return finishStep(await saveCreatorAbout(db, user.id, { displayName: str(f, "displayName"), city: str(f, "city"), adult: f.get("adult") === "on" }), "/creator", f);
+  return finishStep(await saveCreatorAbout(db, user.id, { displayName: str(f, "displayName"), city: str(f, "city") }), "/creator", f);
 }
 
-export async function creatorConsentAction(_: FormState, f: FormData): Promise<FormState> {
+export async function creatorReadyAction(_: FormState, f: FormData): Promise<FormState> {
   const { user, db } = await requireAccount("creator");
-  return finishStep(await grantCreatorConsent(db, user.id, { ownsLikeness: f.get("owns") === "on", permissionToSubmit: f.get("permission") === "on" }), "/creator", f);
+  return finishStep(await confirmReadyToCapture(db, user.id, {
+    adult: f.get("adult") === "on", ownsLikeness: f.get("owns") === "on", permissionToSubmit: f.get("permission") === "on",
+  }), "/creator", f);
+}
+
+/** Records only a local generation or removal receipt. */
+export async function generateModelAction(owner: string, ready: boolean, fictional: boolean): Promise<FormState> {
+  const { user, db } = await requireAccount("creator");
+  if (owner !== "scan:" + user.id || typeof ready !== "boolean") return { error: "Reload the studio for this account." };
+  if (ready && flags.fictionalOnly && fictional !== true) return { error: "Only fictional characters are available in this demo." };
+  const r = await recordLocalModel(db, user.id, ready);
+  if (!r.ok) return { error: r.error };
+  revalidatePath("/creator", "layout");
+  return { saved: true };
 }
 
 export async function creatorVerifyAction(_: FormState, f: FormData): Promise<FormState> {
@@ -52,7 +65,7 @@ export async function creatorProfileAction(_: FormState, f: FormData): Promise<F
   const { user, db } = await requireAccount("creator");
   return finishProfile(await saveCreatorProfile(db, user.id, {
     displayName: str(f, "displayName"), city: str(f, "city"), countryCode: str(f, "countryCode"),
-    bio: str(f, "bio"), languages: all(f, "languages"), socialHandle: str(f, "socialHandle"),
+    languages: all(f, "languages"), socialLinks: all(f, "socialLinks"),
   }), "/creator/profile");
 }
 
@@ -62,7 +75,7 @@ export async function creatorProfileStepAction(_: FormState, f: FormData): Promi
   const { profile } = await loadCreator(db, user.id, user.emailVerified);
   return finishStep(await saveCreatorProfile(db, user.id, {
     displayName: profile.displayName ?? "", city: profile.city ?? "", countryCode: profile.countryCode ?? "",
-    bio: str(f, "bio"), languages: all(f, "languages"), socialHandle: profile.socialHandle ?? "",
+    languages: all(f, "languages"),
   }), "/creator", f);
 }
 

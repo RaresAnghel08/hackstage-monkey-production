@@ -1,3 +1,4 @@
+import { provider } from "@generation";
 import Link from "next/link";
 import { flags } from "@/lib/flags";
 import { listWorkspaceMembers, loadBrand } from "@/server/accounts/service";
@@ -20,7 +21,7 @@ export default async function BusinessProfile() {
       <Bar signedIn area="/business" current="profile" />
       <main className="acct-main acct-profile brand">
         <h1>Workspace profile</h1>
-        <p className="lead">{owner ? "Creators see your company name and end client when you send a request." : "Only the workspace owner can change these details."}</p>
+        <p className="lead">{owner ? "Requests include your company, CUI, advertiser, website and industry. Your billing email stays private." : "Only the workspace owner can change these details."}</p>
 
         <div className="acct-profile-grid">
           <div className="acct-profile-main">
@@ -29,7 +30,7 @@ export default async function BusinessProfile() {
               {owner ? (
                 <ActionForm action={brandCompanyProfileAction} submit="Save company">
                   <label htmlFor="name">Company name</label>
-                  <input id="name" name="name" type="text" defaultValue={workspace.name} required autoComplete="organization" />
+                  <input id="name" name="name" type="text" defaultValue={workspace.name} readOnly={workspace.representativeStatus==="passed"} required autoComplete="organization" />
                   <label htmlFor="cui">CUI</label>
                   <input id="cui" name="cui" type="text" defaultValue={workspace.cui ?? ""} placeholder="RO18547290" required />
                   <label htmlFor="endClient">End client (the advertiser)</label>
@@ -61,6 +62,12 @@ export default async function BusinessProfile() {
               <p className="muted"><Link href="/business">See the checklist</Link></p>
             </section>
 
+            <section className="acct-panel" aria-labelledby="generation">
+              <h2 id="generation">Campaign generation</h2>
+              {provider()==="mock" ? <p><SimulatedChip /> Local stills and motion previews</p> : <p>{provider()==="fal" ? "fal.ai · FLUX Kontext and Kling 2.1" : "Provider unavailable"}</p>}
+              <p className="muted">Company name and CUI lock after verification. Changing advertisers blocks campaigns for the previous advertiser. Existing agreements keep the original terms.</p>
+              <Link href="/business#campaigns">View campaigns</Link>
+            </section>
             <section className="acct-panel" aria-labelledby="team">
               <h2 id="team">Team</h2>
               <table>

@@ -1397,6 +1397,22 @@ ol {
   }
 }
 
+.cap-countdown {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 36px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
 .cap-flash {
   position: absolute;
   inset: 0;
@@ -1546,3 +1562,7 @@ ol {
     transition: none;
   }
 }
+
+.deal-card { display: grid; gap: 8px; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.deal-card img { width: 100%; aspect-ratio: 1; border-radius: var(--radius-card); }
+.deal-card .btn { justify-self: start; }

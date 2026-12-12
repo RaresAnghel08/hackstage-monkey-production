@@ -37,7 +37,7 @@ export function SimulatedChip() {
 }
 
 export function StatusChip({ label, value }: { label: string; value: string }) {
-  const tone: Tone = value === "passed" || value === "verified" || value === "published" ? "sage" : value === "failed" ? "blush" : value === "pending" || value === "not confirmed" ? "butter" : "mist";
+  const tone: Tone = value === "passed" || value === "verified" || value === "published" || value === "ready" ? "sage" : value === "failed" ? "blush" : value === "pending" || value === "not confirmed" ? "butter" : "mist";
   const icon: IconName | undefined = tone === "sage" ? "shieldCheck" : tone === "butter" ? "clock" : undefined;
   return <Chip tone={tone} icon={icon}>{label}: {value.replaceAll("_", " ")}</Chip>;
 }
@@ -141,8 +141,8 @@ export function Checklist<Id extends string, M extends string>({ state, base, un
 }) {
   const labelOf = (id: Id) => state.steps.find((s) => s.id === id)?.label ?? id;
   const groups: [string, Step<Id, M>[]][] = [
-    ["Do next", state.steps.filter((s) => !s.optional && s.status === "todo")],
-    ["After that", state.steps.filter((s) => !s.optional && s.status === "blocked")],
+    ["To get started", state.steps.filter((s) => !s.optional && s.stage === "start" && s.status !== "done")],
+    ["Before you publish", state.steps.filter((s) => !s.optional && s.stage === "publish" && s.status !== "done")],
     ["Optional", state.steps.filter((s) => s.optional && s.status !== "done")],
     ["Done", state.steps.filter((s) => s.status === "done")],
   ];

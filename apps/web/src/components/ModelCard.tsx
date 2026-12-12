@@ -140,8 +140,8 @@ export function ModelCard({
           </div>
         </div>
 
-        <a className="btn btn-outline model-cta" href="#">
-          Ask for license
+        <a className="btn btn-outline model-cta" href="#available">
+          See available models
         </a>
       </div>
     </article>
