@@ -16,6 +16,11 @@ const FONT_FILE = [
 // drawtext option value: forward slashes, escaped drive-letter colon (Windows dev machines).
 const fontOption = FONT_FILE ? `fontfile='${FONT_FILE.replace(/\\/g, "/").replace(/:/g, "\\:")}':` : "";
 
+/** Where the media tools were found, for /api/health. No secrets. */
+export function mediaTools() {
+  return { ffmpeg: FFMPEG === "ffmpeg" ? "system" : "bundled", fontFile: FONT_FILE ? "bundled" : null };
+}
+
 export function provider() {
   const name = process.env.GENERATION_PROVIDER ?? "mock";
   if (name === "mock" || (name === "fal" && process.env.FAL_KEY)) return name;
