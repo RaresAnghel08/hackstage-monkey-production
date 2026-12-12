@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { randomBytes } from "node:crypto";
 // Local setup: reads the running local Supabase stack, sets dev passwords for the two app roles and writes .env.local.
 // Local only. Hosted environments set these values in the host's secret store instead.
 import { execFileSync } from "node:child_process";
@@ -45,6 +47,7 @@ writeFileSync(
     "SIMULATED_VERIFICATION=true",
     "SIMULATED_PAYMENT=true",
     "FICTIONAL_ONLY=true",
+    `SCAN_VAULT_SECRET=${(existsSync(target) && readFileSync(target, "utf8").match(/^SCAN_VAULT_SECRET=(.+)$/m)?.[1]) || randomBytes(32).toString("hex")}`,
     "",
   ].join("\n"),
 );

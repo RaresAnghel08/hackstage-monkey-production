@@ -197,6 +197,8 @@ Canonical icon map. Use these for these meanings everywhere:
 | Retake | `RotateCcw` |
 | Delete | `Trash2` |
 | Privacy, stays on device | `ShieldCheck` |
+| Social link, website or LinkedIn | `Link` |
+| Add | `Plus` |
 | Location, country | `MapPin` |
 | Followers, audience | `Users` |
 | Send prompt | `ArrowUp` |
@@ -304,3 +306,7 @@ Examples of the voice, from the reference: "Bringing technology to life." "Deplo
 4. Simulated and denied states are labeled.
 5. Checked at 1440px and 390px.
 6. If you added a token, an icon meaning or a component variant, you updated this file in the same PR.
+
+## Brand logos
+
+Social platform logos (Instagram, TikTok, YouTube and others) are the only non-lucide marks. They come from `simple-icons` (CC0), render in `--ink` on a pastel tile, and appear only next to a link to that platform. Never recolor them in brand colors or use them as decoration.

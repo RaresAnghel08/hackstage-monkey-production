@@ -5,6 +5,20 @@ export const LANGUAGES = [
   ["it", "Italian"], ["es", "Spanish"], ["pl", "Polish"], ["bg", "Bulgarian"], ["uk", "Ukrainian"],
 ] as const;
 
+/** Extra words the language search matches: native names, language families, scripts. */
+export const LANGUAGE_TERMS: Readonly<Record<string, readonly string[]>> = {
+  ro: ["română", "romance", "latin", "balkan"],
+  en: ["englez", "germanic", "anglo"],
+  hu: ["magyar", "uralic", "finno-ugric", "central europe"],
+  de: ["deutsch", "germanic"],
+  fr: ["français", "romance", "latin"],
+  it: ["italiano", "romance", "latin"],
+  es: ["español", "castellano", "romance", "latin"],
+  pl: ["polski", "slavic"],
+  bg: ["български", "slavic", "balkan", "cyrillic"],
+  uk: ["українська", "slavic", "cyrillic", "eastern europe"],
+};
+
 export const COUNTRIES = [
   ["RO", "Romania"], ["MD", "Moldova"], ["HU", "Hungary"], ["BG", "Bulgaria"], ["PL", "Poland"],
   ["DE", "Germany"], ["AT", "Austria"], ["FR", "France"], ["IT", "Italy"], ["ES", "Spain"],
@@ -20,7 +34,7 @@ export const INDUSTRIES = [
 export const TEAM_SIZES = ["1", "2-10", "11-50", "51+"] as const;
 
 export const GENERATORS = [
-  ["higgsfield", "Higgsfield"], ["runway", "Runway"], ["kling", "Kling"], ["veo", "Veo"],
+  ["fal", "fal.ai"], ["higgsfield", "Higgsfield"], ["runway", "Runway"], ["kling", "Kling"], ["veo", "Veo"],
   ["midjourney", "Midjourney"], ["other", "Other"],
 ] as const;
 

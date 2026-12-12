@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { saveDemoPhotos, toDataUrl, type DemoPhotos } from "@/lib/capture/demo-photos";
 import { Icon, type IconName } from "@/components/Icon";
 import {
   THRESHOLDS,
@@ -68,7 +70,7 @@ function cameraError(error: unknown): string {
   return "The face guide could not start. Check your connection, then try again.";
 }
 
-export function FaceCapture() {
+export function FaceCapture({ owner }: { owner: string }) {
   const [phase, setPhase] = useState<Phase>("intro");
   const [error, setError] = useState("");
   const [index, setIndex] = useState(0);
@@ -76,7 +78,41 @@ export function FaceCapture() {
   const [live, setLive] = useState<Live>(IDLE);
   const [glassesDismissed, setGlassesDismissed] = useState(false);
   const [flash, setFlash] = useState(false);
+  const [handoffError, setHandoffError] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const router = useRouter();
+  const audio = useRef<AudioContext | null>(null);
+  const [seconds, setSeconds] = useState(0);
+  const [previousShot, setPreviousShot] = useState("");
+  const beep = useCallback((frequency: number, duration: number) => {
+    const context = audio.current;
+    if (!context || context.state !== "running") return;
+    const oscillator = context.createOscillator();
+    const volume = context.createGain();
+    oscillator.frequency.value = frequency;
+    volume.gain.setValueAtTime(0.12, context.currentTime);
+    volume.gain.exponentialRampToValueAtTime(0.001, context.currentTime + duration);
+    oscillator.connect(volume).connect(context.destination);
+    oscillator.start();
+    oscillator.stop(context.currentTime + duration);
+  }, []);
+
+  /** Hands the photos to the model page in this tab only (sessionStorage); nothing is uploaded. */
+  const handOffPhotos = async () => {
+    setSubmitted(true);
+    try {
+      const out: DemoPhotos = {};
+      for (const s of SHOTS) {
+        const p = photos[s.angle];
+        if (p) out[s.angle] = await toDataUrl(p.blob);
+      }
+      saveDemoPhotos(owner, out);
+      router.push("/creator/model");
+    } catch {
+      setSubmitted(false);
+      setHandoffError("This tab could not save the photos. Free browser storage and try again.");
+    }
+  };
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -86,6 +122,8 @@ export function FaceCapture() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   // Mutable loop state, kept out of React so the loop does not re-render 30 times a second.
   const loop = useRef({
+    shutterAt: 0,
+    count: 0,
     index: 0,
     retakeOnly: false,
     glassesDismissed: false,
@@ -99,7 +137,41 @@ export function FaceCapture() {
 
   const shot = SHOTS[index] ?? SHOTS[0]!;
 
+  const cancelTimer = useCallback(() => {
+    loop.current.shutterAt = 0;
+    loop.current.count = 0;
+    setSeconds(0);
+  }, []);
+
+  const armShutter = () => {
+    if (loop.current.capturing || loop.current.shutterAt) return;
+    try {
+      audio.current ??= new AudioContext();
+      void audio.current.resume().then(() => {
+        if (loop.current.count === 3) beep(660, 0.15);
+      }).catch(() => undefined);
+    } catch { /* Visual countdown still works without Web Audio. */ }
+    loop.current.shutterAt = performance.now() + 3000;
+    loop.current.count = 3;
+    setSeconds(3);
+    setPreviousShot("");
+    setLive({ cue: shot.instruction, issue: null, hold: 0 });
+  };
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.hidden) cancelTimer();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      void audio.current?.close();
+      audio.current = null;
+    };
+  }, [cancelTimer]);
+
   const stopCamera = useCallback(() => {
+    loop.current.shutterAt = 0;
     if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
     rafRef.current = null;
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -125,20 +197,29 @@ export function FaceCapture() {
     loop.current.glassesDismissed = glassesDismissed;
   }, [glassesDismissed]);
 
-  const takePhoto = useCallback(async () => {
+  const takePhoto = useCallback(async (still?: HTMLCanvasElement) => {
     const video = videoRef.current;
     const state = loop.current;
     const current = SHOTS[state.index];
     if (!video || !current || state.capturing) return;
     state.capturing = true;
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    // Unmirrored, as the camera recorded it. Only the on-screen preview is mirrored.
-    canvas.getContext("2d")?.drawImage(video, 0, 0);
+    const canvas = still ?? document.createElement("canvas");
+    if (!still) {
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext("2d")?.drawImage(video, 0, 0);
+    }
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.95));
     state.capturing = false;
-    if (!blob) return;
+    if (video !== videoRef.current || !streamRef.current) return;
+    if (!blob) {
+      cancelTimer();
+      setLive({ cue: "Could not save this photo. Try again.", issue: null, hold: 0 });
+      return;
+    }
+    cancelTimer();
+    if (still) beep(1046, 0.55);
+    setPreviousShot(current.label + " saved. Face the screen again.");
 
     setFlash(true);
     window.setTimeout(() => setFlash(false), 180);
@@ -159,7 +240,7 @@ export function FaceCapture() {
     state.index = next;
     setIndex(next);
     setLive({ cue: SHOTS[next]!.instruction, issue: null, hold: 0 });
-  }, [stopCamera]);
+  }, [stopCamera, cancelTimer, beep]);
 
   const tick = useCallback(() => {
     rafRef.current = requestAnimationFrame(() => tickRef.current());
@@ -170,7 +251,29 @@ export function FaceCapture() {
     if (!video || !landmarker || !current || video.readyState < 2 || state.capturing) return;
 
     const now = performance.now();
-    const result = landmarker.detectForVideo(video, now);
+    // Side shots use the preview only for framing. Analyze the exact still
+    // at the shutter, then wait for the user to start the next shot.
+    let still: HTMLCanvasElement | undefined;
+    if (current.angle !== "front") {
+      if (!state.shutterAt) return;
+      const remaining = Math.ceil((state.shutterAt - now) / 1000);
+      if (remaining > 0) {
+        if (remaining !== state.count) {
+          state.count = remaining;
+          setSeconds(remaining);
+          beep(660, 0.15);
+        }
+        return;
+      }
+      still = document.createElement("canvas");
+      still.width = video.videoWidth;
+      still.height = video.videoHeight;
+      still.getContext("2d")!.drawImage(video, 0, 0);
+      state.lastPixelCheck = -Infinity;
+      state.glassesScores = [];
+      state.pixel = { sharpness: null, exposure: null, lightingRatio: null };
+    }
+    const result = landmarker.detectForVideo(still ?? video, now);
     const faces = result.faceLandmarks.length;
     const landmarks = result.faceLandmarks[0];
     const matrix = result.facialTransformationMatrixes[0];
@@ -208,7 +311,7 @@ export function FaceCapture() {
         canvas.height = ch;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         if (ctx && cw > 2 && ch > 2) {
-          ctx.drawImage(video, cx0, cy0, cw, ch, 0, 0, cw, ch);
+          ctx.drawImage(still ?? video, cx0, cy0, cw, ch, 0, 0, cw, ch);
           const gray = grayFromRgba(ctx.getImageData(0, 0, cw, ch).data, cw, ch);
           state.pixel = { sharpness: sharpness(gray), exposure: exposure(gray), lightingRatio: lightingRatio(gray) };
           if (box.h >= THRESHOLDS.minFaceHeightPx) {
@@ -232,6 +335,18 @@ export function FaceCapture() {
 
     const issues = issuesFor(current.angle, measure);
     const ready = issues.length === 0 && measure.sharpness !== null;
+    if (still) {
+      if (ready) {
+        void takePhoto(still);
+      } else {
+        cancelTimer();
+        beep(220, 0.6);
+        const issue = issues[0] ?? null;
+        const cue = issue ? cueFor(issue, current.angle) : "Keep your face inside the oval.";
+        setLive({ cue: "Try again. " + cue, issue, hold: 0 });
+      }
+      return;
+    }
     if (ready) {
       if (state.holdStart === 0) state.holdStart = now;
     } else {
@@ -245,7 +360,7 @@ export function FaceCapture() {
       setLive({ cue: issue ? cueFor(issue, current.angle) : "Hold still.", issue, hold });
     }
     if (hold >= 1) void takePhoto();
-  }, [takePhoto]);
+  }, [takePhoto, cancelTimer, beep]);
 
   useEffect(() => {
     tickRef.current = tick;
@@ -275,6 +390,8 @@ export function FaceCapture() {
 
   const startCamera = useCallback(
     async (startIndex: number, retakeOnly: boolean) => {
+      cancelTimer();
+      setPreviousShot("");
       setPhase("starting");
       setError("");
       setLive(IDLE);
@@ -298,7 +415,7 @@ export function FaceCapture() {
         setPhase("error");
       }
     },
-    [stopCamera],
+    [stopCamera, cancelTimer],
   );
 
   const retake = (angle: Angle) => {
@@ -325,8 +442,8 @@ export function FaceCapture() {
         </h1>
         <p className="cap-lede">
           {phase === "review"
-            ? "Every photo passed the live checks. Retake any you do not like."
-            : "Front, left side and right side. The guide tells you when to turn and takes each photo for you."}
+            ? "All three photos passed the checks. Retake any you do not like."
+            : "The front photo is automatic. For each side, start the timer while facing the screen, then turn halfway toward your shoulder."}
         </p>
       </div>
 
@@ -354,15 +471,26 @@ export function FaceCapture() {
               <div className="cap-loading">Loading the face guide.</div>
             )}
             <Guide hold={live.hold} arrow={shot.arrow} />
+            {seconds > 0 && <span className="cap-countdown" aria-hidden="true">{seconds}</span>}
             {flash && <div className="cap-flash" aria-hidden="true" />}
           </div>
           <div className="cap-side">
             <p className="cap-shot-label">
               Photo {index + 1} of {SHOTS.length}: {shot.label}
             </p>
+            {previousShot && <p role="status">{previousShot}</p>}
             <p className="cap-cue" aria-live="polite">
               {live.cue}
             </p>
+            {phase === "camera" && shot.angle !== "front" && (
+              <>
+                <button type="button" className="btn btn-solid" onClick={seconds ? cancelTimer : armShutter}>
+                  <Icon name="camera" size={20} />
+                  {seconds ? "Cancel timer" : `Take ${shot.angle} photo in 3s`}
+                </button>
+                <p aria-live="polite">{seconds ? `Photo in ${seconds}` : "Turn after you press the button. Hold still through the third tick, then look back after the final tone."}</p>
+              </>
+            )}
             {live.issue === "glasses" && (
               <button type="button" className="btn btn-outline" onClick={() => setGlassesDismissed(true)}>
                 I am not wearing glasses
@@ -377,6 +505,7 @@ export function FaceCapture() {
               type="button"
               className="btn btn-outline"
               onClick={() => {
+                cancelTimer();
                 stopCamera();
                 setPhase(Object.keys(photos).length === SHOTS.length ? "review" : "intro");
               }}
@@ -405,7 +534,7 @@ export function FaceCapture() {
                       <Icon name="check" size={16} />
                       {s.label}
                     </span>
-                    <button type="button" className="btn btn-outline btn-sm" onClick={() => retake(s.angle)}>
+                    <button type="button" className="btn btn-outline btn-sm" disabled={submitted} onClick={() => retake(s.angle)}>
                       <Icon name="rotateCcw" size={16} />
                       Retake
                     </button>
@@ -417,23 +546,16 @@ export function FaceCapture() {
 
           <div className="cap-submit">
             <div className="cap-submit-text">
-              <span className="chip chip-mist">
-                <Icon name="flask" size={14} />
-                Simulated
-              </span>
-              <p>
-                {submitted
-                  ? "Saved on this device only. Photo processing is not connected yet, so nothing was uploaded."
-                  : "Photo processing is not connected yet. Your photos stay on this device."}
-              </p>
+              <p>Continue to check the photos and build a private 3D preview in this browser.</p>
+              {handoffError && <p role="alert">{handoffError}</p>}
             </div>
             <div className="cap-submit-actions">
-              <button type="button" className="btn btn-outline" onClick={deleteAll}>
+              <button type="button" className="btn btn-outline" disabled={submitted} onClick={deleteAll}>
                 <Icon name="trash" size={16} />
                 Delete photos
               </button>
-              <button type="button" className="btn btn-solid" onClick={() => setSubmitted(true)} disabled={submitted}>
-                {submitted ? "Saved" : "Use these photos"}
+              <button type="button" className="btn btn-solid" onClick={() => void handOffPhotos()} disabled={submitted}>
+                {submitted ? "One moment…" : "Use these photos"}
               </button>
             </div>
           </div>
@@ -470,7 +592,7 @@ function Intro({ onStart }: { onStart: () => void }) {
         <Tip icon="camera">Your browser asks for the camera. Allow it.</Tip>
         <Tip icon="sun">Sit facing a window or a lamp, with nothing bright behind you.</Tip>
         <Tip icon="glasses">Take off glasses and hats. Keep hair away from your face.</Tip>
-        <Tip icon="scanFace">Keep a neutral expression. The guide takes each photo when you hold still.</Tip>
+        <Tip icon="scanFace">On side shots, listen for three ticks. A high tone means saved. A low tone means try again.</Tip>
       </ul>
       <div className="cap-privacy">
         <Icon name="shieldCheck" size={20} />

@@ -1,3 +1,4 @@
+import { Inbox } from "../campaigns/inbox";
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { flags } from "@/lib/flags";
@@ -32,6 +33,7 @@ export default async function BusinessHome() {
           </div>
         </section>
 
+        <Inbox />
         <Checklist state={state} base="/business" unlockLabel={(m) => BRAND_MILESTONE_LABEL[m]} />
 
         <section className="acct-status" aria-labelledby="status-title">

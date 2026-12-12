@@ -18,6 +18,10 @@ The first onboarding (ADR-0008) was a strict line: creators and brands could not
 4. **Private profile pages** at `/creator/profile` and `/business/profile`, editable, with status chips kept separate. No public page: a creator's public face is a published listing, which needs the publish opt-in (I-1).
 5. **Optional profile fields** are additive, nullable columns (`supabase/migrations/20261212160000_profile_fields.sql`) with values from fixed lists (`profile-options.ts`). A creator's social handle is context only and never a search input (soul.md).
 
+## Amendment (2026-12-12, demo)
+- **Two steps to start for creators:** a confirmed email, then one "Confirm it's you" step that takes the 18+ confirmation and likeness consent together. That alone unlocks capture. Name, city and identity verification move to a `publish` stage: still required to publish (I-1), never needed to create a model. Progress counts only start-stage steps.
+- **Simulated model generation:** `/creator/model` takes three photos (camera scan or upload). With `GENERATION_PROVIDER=mock` (architecture.md section 11), "Generate my model" records only `model_status = ready` and a timestamp (`20261212170000_creator_model_status.sql`). The photos stay in the browser tab (sessionStorage) and never reach the server. Every surface labels it "Simulated". The capture service owns this status once real generation is connected.
+
 ## Options considered
 ### Option A: keep the linear wall
 **Pros:** simplest to reason about. **Cons:** maximum friction; verification before seeing anything.

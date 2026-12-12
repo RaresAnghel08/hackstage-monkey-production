@@ -1,5 +1,6 @@
 // Typed mirror of supabase/migrations/*accounts.sql. The migration is the source of truth; keep these in step.
-import { boolean, integer, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, integer, jsonb, pgSchema, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import type { SocialLink } from "@/lib/socials";
 
 const ts = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
@@ -28,14 +29,17 @@ export const creatorProfile = accountsSchema.table("creator_profile", {
   bio: text("bio"),
   /** Comma-separated ISO 639-1 codes. */
   languages: text("languages"),
-  /** Optional commercial signal; never affects search rank (soul.md). */
-  socialHandle: text("social_handle"),
+  /** Social links with detected platform (20261212180000_creator_social_links.sql). Context only; never affects search rank (soul.md). */
+  socialLinks: jsonb("social_links").$type<SocialLink[]>().notNull().default([]),
   /** Date of birth is not stored; only the adult confirmation and when it was given. */
   adultConfirmedAt: ts("adult_confirmed_at"),
   /** Written only by the identity role. */
   verificationStatus: text("verification_status").notNull().default("not_started"),
   listingStatus: text("listing_status").notNull().default("none"),
   payoutStatus: text("payout_status").notNull().default("none"),
+  /** "none" | "ready". Simulated while GENERATION_PROVIDER=mock (20261212170000_creator_model_status.sql). */
+  modelStatus: text("model_status").notNull().default("none"),
+  modelReadyAt: ts("model_ready_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });

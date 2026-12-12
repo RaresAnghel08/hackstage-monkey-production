@@ -6,6 +6,8 @@ export const flags = {
   get simulatedVerification() { return on(process.env.SIMULATED_VERIFICATION, true); },
   get simulatedPayment() { return on(process.env.SIMULATED_PAYMENT, true); },
   get fictionalOnly() { return on(process.env.FICTIONAL_ONLY, true); },
+  /** "mock" simulates generation (labeled in the UI); anything else means a real provider (section 11). */
+  get generationProvider() { return process.env.GENERATION_PROVIDER ?? "mock"; },
 };
 
 /** Throws when production would run with simulation on. Call once at server start. */

@@ -9,6 +9,9 @@ export const CONSENT_VERSION = "2026-12-creator-v1";
 /** done: finished. todo: can be started now. blocked: a prerequisite step is not done. later: not available yet. */
 export type StepStatus = "done" | "todo" | "blocked" | "later";
 
+/** start: needed to begin using the account. publish: needed only before going public. */
+export type StepStage = "start" | "publish";
+
 export interface Step<Id extends string, M extends string> {
   id: Id;
   label: string;
@@ -17,6 +20,8 @@ export interface Step<Id extends string, M extends string> {
   /** The milestone this step counts toward, or null for optional extras. */
   unlocks: M | null;
   optional: boolean;
+  /** Required steps only: whether the step is needed to start or only before publishing. */
+  stage: StepStage;
   status: StepStatus;
   /** Prerequisites that are not done yet. */
   blockedBy: Id[];
@@ -27,12 +32,12 @@ export interface Step<Id extends string, M extends string> {
 
 export interface OnboardingState<Id extends string, M extends string> {
   steps: Step<Id, M>[];
-  /** First required step that can be done now, or null when nothing is left. */
+  /** First required step that can be done now (start stage first), or null when nothing is left. */
   next: Id | null;
-  /** Counts required steps only; optional extras never hold anyone back. */
+  /** Counts required start-stage steps only; publish-stage steps and extras never hold anyone back. */
   progress: { done: number; total: number; optionalDone: number; optionalTotal: number };
   milestones: Record<M, boolean>;
-  /** Every required step is done. */
+  /** Every step needed to start is done. */
   complete: boolean;
 }
 
@@ -45,6 +50,7 @@ interface Def<Id extends string, M extends string> {
   needs?: Id[];
   optional?: boolean;
   later?: boolean;
+  stage?: StepStage;
   blocker?: string;
   estimate?: string;
 }
@@ -55,16 +61,17 @@ function build<Id extends string, M extends string>(defs: Def<Id, M>[], mileston
     const blockedBy = (d.needs ?? []).filter((n) => !doneById.get(n));
     const status: StepStatus = d.done ? "done" : d.later ? "later" : blockedBy.length ? "blocked" : "todo";
     return {
-      id: d.id, label: d.label, why: d.why, unlocks: d.unlocks, optional: Boolean(d.optional || d.later), status, blockedBy,
+      id: d.id, label: d.label, why: d.why, unlocks: d.unlocks, optional: Boolean(d.optional || d.later), stage: d.stage ?? "start", status, blockedBy,
       ...(status !== "done" && d.blocker ? { blocker: d.blocker } : {}),
       ...(d.estimate ? { estimate: d.estimate } : {}),
     };
   });
-  const required = steps.filter((s) => !s.optional);
+  const required = steps.filter((s) => !s.optional && s.stage === "start");
+  const publish = steps.filter((s) => !s.optional && s.stage === "publish");
   const extras = steps.filter((s) => s.optional && s.status !== "later");
   return {
     steps,
-    next: required.find((s) => s.status === "todo")?.id ?? null,
+    next: (required.find((s) => s.status === "todo") ?? publish.find((s) => s.status === "todo"))?.id ?? null,
     progress: {
       done: required.filter((s) => s.status === "done").length,
       total: required.length,
@@ -94,8 +101,7 @@ export interface CreatorData {
   /** Latest consent row, if any. */
   consent: { version: string; ownsLikeness: boolean; permissionToSubmit: boolean } | null;
   verificationStatus: Verif;
-  /** Optional profile extras. */
-  bio?: string | null;
+  /** Comma-separated codes of languages the creator does not accept. Null until the step is saved. */
   languages?: string | null;
 }
 
@@ -107,11 +113,16 @@ export const CREATOR_MILESTONE_LABEL: Record<CreatorMilestone, string> = {
   publish: "Publish a listing",
 };
 
+/**
+ * Two steps to start (confirmed email, then one "confirm it's you" step with three checkboxes), so a
+ * creator reaches capture in under a minute. Name, city and verification are needed only before
+ * publishing (ADR-0010). Adults-only and likeness consent before capture stay hard (I-8).
+ */
 export function creatorOnboarding(d: CreatorData): OnboardingState<CreatorStepId, CreatorMilestone> {
-  const about = Boolean(d.displayName?.trim() && d.city?.trim() && d.adultConfirmed);
-  const consent = Boolean(d.consent?.version === CONSENT_VERSION && d.consent.ownsLikeness && d.consent.permissionToSubmit);
+  const about = Boolean(d.displayName?.trim() && d.city?.trim());
+  const consentOk = Boolean(d.consent?.version === CONSENT_VERSION && d.consent.ownsLikeness && d.consent.permissionToSubmit);
+  const ready = d.adultConfirmed && consentOk;
   const verified = d.verificationStatus === "passed";
-  const capture = d.adultConfirmed && consent;
   return build<CreatorStepId, CreatorMilestone>(
     [
       {
@@ -119,23 +130,24 @@ export function creatorOnboarding(d: CreatorData): OnboardingState<CreatorStepId
         why: "So brands' requests and approvals reach you.", blocker: "Open the link we sent to your email.",
       },
       {
-        id: "about", label: "About you", unlocks: "capture", done: about, estimate: "1 min",
-        why: "Statueto is for adults only. We keep that you confirmed 18+, not your date of birth.",
-        blocker: "Add your name and city, and confirm you are 18 or older.",
+        id: "consent", label: "Confirm it's you", unlocks: "capture", done: ready, estimate: "30 sec",
+        why: "Three quick confirmations: you are 18 or older, the face is yours, and you may submit it.",
+        blocker: "Confirm you are 18 or older, the face is yours and you have permission to submit it.",
       },
       {
-        id: "consent", label: "Likeness and permission", unlocks: "capture", done: consent, needs: ["about"], estimate: "1 min",
-        why: "You can only submit your own face. Nothing is published without a separate opt-in later.",
-        blocker: "Confirm the face is yours and you have permission to submit it.",
+        id: "about", label: "Name and city", unlocks: "publish", stage: "publish", done: about, estimate: "1 min",
+        why: "Shown to brands on your listing. Not needed to create your model.",
+        blocker: "Add the name shown to brands and your city.",
       },
       {
-        id: "verification", label: "Identity verification", unlocks: "publish", done: verified, needs: ["email", "about", "consent"], estimate: "2 min",
-        why: "Brands can only request faces whose owner is verified.",
+        id: "verification", label: "Identity verification", unlocks: "publish", stage: "publish", done: verified,
+        needs: ["email", "consent"], estimate: "2 min",
+        why: "Brands can only request faces whose owner is verified. Not needed to create your model.",
         blocker: verifBlocker(d.verificationStatus, "Complete identity verification."),
       },
       {
-        id: "profile", label: "Bio and languages", unlocks: null, optional: true, estimate: "2 min",
-        done: Boolean(d.bio?.trim() && d.languages?.trim()),
+        id: "profile", label: "Languages", unlocks: null, optional: true, estimate: "1 min",
+        done: d.languages !== null && d.languages !== undefined,
         why: "Helps brands pick you for the right brief. You can add this any time.",
       },
       {
@@ -143,7 +155,7 @@ export function creatorOnboarding(d: CreatorData): OnboardingState<CreatorStepId
         why: "You will add a payout method before your first paid license.",
       },
     ],
-    { capture, publish: capture && d.emailVerified && verified },
+    { capture: ready, publish: ready && about && d.emailVerified && verified },
   );
 }
 

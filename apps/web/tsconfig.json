@@ -24,6 +24,8 @@
       }
     ],
     "paths": {
+      "@policy": ["../../packages/policy/index.ts"],
+      "@generation": ["../../packages/generation/index.ts"],
       "@/*": [
         "./src/*"
       ]

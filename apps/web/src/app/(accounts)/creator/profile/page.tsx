@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { flags } from "@/lib/flags";
 import { CONSENT_VERSION } from "@/server/accounts/onboarding";
-import { COUNTRIES, LANGUAGES, LANGUAGE_CODES, splitCodes } from "@/server/accounts/profile-options";
+import { COUNTRIES, LANGUAGE_CODES, splitCodes } from "@/server/accounts/profile-options";
 import { loadCreator } from "@/server/accounts/service";
 import { requireAccount } from "@/server/accounts/session";
 import { creatorProfileAction } from "../../actions";
 import { ActionForm } from "../../forms";
+import { LanguagePicker } from "../../language-picker";
+import { SocialLinksField } from "../../socials-field";
 import { Bar, Chip, ProgressMeter, SimulatedChip, StatusChip } from "../../ui";
 
 const fmt = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : null);
@@ -36,20 +38,8 @@ export default async function CreatorProfile() {
                 <option value="">Choose one</option>
                 {COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
               </select>
-              <label htmlFor="bio">Short bio</label>
-              <textarea id="bio" name="bio" maxLength={280} rows={4} defaultValue={profile.bio ?? ""} placeholder="Warm on camera, at ease with lifestyle and product spots." />
-              <p className="muted">Up to 280 characters.</p>
-              <fieldset>
-                <legend>Languages you can perform in</legend>
-                <div className="acct-options">
-                  {LANGUAGES.map(([code, name]) => (
-                    <label key={code} className="acct-option"><input type="checkbox" name="languages" value={code} defaultChecked={langs.includes(code)} />{name}</label>
-                  ))}
-                </div>
-              </fieldset>
-              <label htmlFor="socialHandle">Instagram or TikTok handle <span className="muted">· optional</span></label>
-              <input id="socialHandle" name="socialHandle" type="text" defaultValue={profile.socialHandle ?? ""} placeholder="@yourhandle" />
-              <p className="muted">Shown to brands as context only. Audience size never changes your place in search.</p>
+              <LanguagePicker defaultChecked={langs} />
+              <SocialLinksField defaultLinks={profile.socialLinks} />
             </ActionForm>
           </section>
 

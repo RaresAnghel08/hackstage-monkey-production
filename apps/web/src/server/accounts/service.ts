@@ -2,6 +2,7 @@ import { and, eq, desc } from "drizzle-orm";
 import { ulid } from "ulid";
 import { withIdentityPrivate, type Db } from "../db/client";
 import { auditLog, brandMember, brandWorkspace, creatorConsent, creatorProfile, identityCheck } from "../db/schema";
+import { parseSocialLinks } from "@/lib/socials";
 import { isValidCui, normalizeCui } from "./cui";
 import {
   COUNTRY_CODES, GENERATOR_CODES, INDUSTRY_CODES, LANGUAGE_CODES, TEAM_SIZES,
@@ -43,41 +44,58 @@ export async function loadCreator(db: Db, userId: string, emailVerified = false)
     adultConfirmed: profile.adultConfirmedAt !== null,
     consent: consent ? { version: consent.consentVersion, ownsLikeness: consent.ownsLikeness, permissionToSubmit: consent.permissionToSubmit } : null,
     verificationStatus: asVerif(profile.verificationStatus),
-    bio: profile.bio,
     languages: profile.languages,
   };
   return { profile, data, state: creatorOnboarding(data) };
 }
 
-export async function saveCreatorAbout(
-  db: Db, userId: string, input: { displayName: string; city: string; adult: boolean },
-): Promise<Result> {
+/** Name and city, needed before publishing a listing. Not needed to capture or generate a model. */
+export async function saveCreatorAbout(db: Db, userId: string, input: { displayName: string; city: string }): Promise<Result> {
   const displayName = input.displayName.trim();
   const city = input.city.trim();
   if (displayName.length < 2 || displayName.length > 80) return { ok: false, error: "Enter a name between 2 and 80 characters." };
   if (city.length < 2 || city.length > 80) return { ok: false, error: "Enter your city." };
-  if (!input.adult) return { ok: false, error: "You must be 18 or older to continue." };
   const profile = await ensureCreator(db, userId);
   await db.transaction(async (tx) => {
-    await tx.update(creatorProfile).set({
-      displayName, city, adultConfirmedAt: profile.adultConfirmedAt ?? new Date(), updatedAt: new Date(),
-    }).where(eq(creatorProfile.id, profile.id));
-    if (!profile.adultConfirmedAt) await tx.insert(auditLog).values(audit(userId, "creator.adult_confirmed", profile.id));
+    await tx.update(creatorProfile).set({ displayName, city, updatedAt: new Date() }).where(eq(creatorProfile.id, profile.id));
+    await tx.insert(auditLog).values(audit(userId, "creator.profile_updated", profile.id));
   });
   return { ok: true };
 }
 
-export async function grantCreatorConsent(
-  db: Db, userId: string, input: { ownsLikeness: boolean; permissionToSubmit: boolean },
+/**
+ * The one step before capture (ADR-0010, I-8): adult confirmation plus likeness consent, in one go.
+ * Records each part once, with its own audit event; consent rows stay append-only.
+ */
+export async function confirmReadyToCapture(
+  db: Db, userId: string, input: { adult: boolean; ownsLikeness: boolean; permissionToSubmit: boolean },
 ): Promise<Result> {
-  if (!input.ownsLikeness || !input.permissionToSubmit) return { ok: false, error: "Both confirmations are needed to continue." };
-  const profile = await ensureCreator(db, userId);
-  if (!profile.adultConfirmedAt) return { ok: false, error: "Complete the About you step first." };
+  if (!input.adult) return { ok: false, error: "You must be 18 or older to use Statueto." };
+  if (!input.ownsLikeness || !input.permissionToSubmit) return { ok: false, error: "All three confirmations are needed to continue." };
+  const { profile, data } = await loadCreator(db, userId);
+  const consentCurrent = data.consent?.version === CONSENT_VERSION && data.consent.ownsLikeness && data.consent.permissionToSubmit;
   await db.transaction(async (tx) => {
-    await tx.insert(creatorConsent).values({
-      id: `cns_${ulid()}`, creatorId: profile.id, consentVersion: CONSENT_VERSION, ownsLikeness: true, permissionToSubmit: true,
-    });
-    await tx.insert(auditLog).values(audit(userId, "creator.consent_granted", profile.id, CONSENT_VERSION));
+    if (!profile.adultConfirmedAt) {
+      await tx.update(creatorProfile).set({ adultConfirmedAt: new Date(), updatedAt: new Date() }).where(eq(creatorProfile.id, profile.id));
+      await tx.insert(auditLog).values(audit(userId, "creator.adult_confirmed", profile.id));
+    }
+    if (!consentCurrent) {
+      await tx.insert(creatorConsent).values({
+        id: `cns_${ulid()}`, creatorId: profile.id, consentVersion: CONSENT_VERSION, ownsLikeness: true, permissionToSubmit: true,
+      });
+      await tx.insert(auditLog).values(audit(userId, "creator.consent_granted", profile.id, CONSENT_VERSION));
+    }
+  });
+  return { ok: true };
+}
+
+/** An account receipt for a local scan. Never used to authorize licensing. */
+export async function recordLocalModel(db: Db, userId: string, ready: boolean): Promise<Result> {
+  const { profile, state } = await loadCreator(db, userId);
+  if (!state.milestones.capture) return { ok: false, error: "Confirm it's you before creating a model." };
+  await db.transaction(async (tx) => {
+    await tx.update(creatorProfile).set({ modelStatus: ready ? "ready" : "none", modelReadyAt: ready ? new Date() : null, updatedAt: new Date() }).where(eq(creatorProfile.id, profile.id));
+    await tx.insert(auditLog).values(audit(userId, ready ? "creator.model_generated" : "creator.model_removed", profile.id, "local-estimate-v1"));
   });
   return { ok: true };
 }
@@ -86,9 +104,9 @@ export interface CreatorProfileInput {
   displayName: string;
   city: string;
   countryCode: string;
-  bio: string;
   languages: string[];
-  socialHandle: string;
+  /** Pasted social links. Omit to leave the saved links as they are. */
+  socialLinks?: string[];
 }
 
 /** Edits the profile page fields. Never touches the adult confirmation, consent or any status. */
@@ -96,21 +114,20 @@ export async function saveCreatorProfile(db: Db, userId: string, input: CreatorP
   const profile = await ensureCreator(db, userId);
   const displayName = input.displayName.trim();
   const city = input.city.trim();
-  const bio = input.bio.trim();
-  const handle = input.socialHandle.trim().replace(/^@/, "");
   const countryCode = input.countryCode.trim().toUpperCase();
   if (displayName && (displayName.length < 2 || displayName.length > 80)) return { ok: false, error: "Enter a name between 2 and 80 characters." };
   if (!displayName && profile.displayName) return { ok: false, error: "Your name shown to brands cannot be empty." };
   if (city && (city.length < 2 || city.length > 80)) return { ok: false, error: "Enter your city." };
   if (!city && profile.city) return { ok: false, error: "Your city cannot be empty." };
   if (countryCode && !COUNTRY_CODES.has(countryCode)) return { ok: false, error: "Choose a country from the list." };
-  if (bio.length > 280) return { ok: false, error: "Keep your bio under 280 characters." };
   if (input.languages.some((l) => !LANGUAGE_CODES.has(l))) return { ok: false, error: "Choose languages from the list." };
-  if (handle && !/^[A-Za-z0-9._]{1,30}$/.test(handle)) return { ok: false, error: "A handle uses letters, numbers, dots and underscores, up to 30 characters." };
+  const socials = input.socialLinks === undefined ? null : parseSocialLinks(input.socialLinks);
+  if (socials && !socials.ok) return socials;
   await db.transaction(async (tx) => {
     await tx.update(creatorProfile).set({
-      displayName: displayName || null, city: city || null, countryCode: countryCode || null, bio: bio || null,
-      languages: [...new Set(input.languages)].join(",") || null, socialHandle: handle || null, updatedAt: new Date(),
+      displayName: displayName || null, city: city || null, countryCode: countryCode || null,
+      languages: [...new Set(input.languages)].join(","), updatedAt: new Date(),
+      ...(socials ? { socialLinks: socials.links } : {}),
     }).where(eq(creatorProfile.id, profile.id));
     await tx.insert(auditLog).values(audit(userId, "creator.profile_updated", profile.id));
   });
@@ -121,8 +138,8 @@ export async function saveCreatorProfile(db: Db, userId: string, input: CreatorP
 export async function runCreatorVerification(db: Db, userId: string, simulated: boolean): Promise<Result> {
   if (!simulated) return { ok: false, error: "No verification provider is configured." };
   const { profile, state } = await loadCreator(db, userId);
-  if (state.steps.some((s) => (s.id === "about" || s.id === "consent") && s.status !== "done")) {
-    return { ok: false, error: "Finish the earlier steps first." };
+  if (!state.milestones.capture) {
+    return { ok: false, error: "Confirm it's you first." };
   }
   await recordVerification(userId, profile.id, "creator_identity", "creator.verification_passed");
   return { ok: true };
@@ -184,6 +201,9 @@ export async function saveBrandCompany(
   if (!isValidCui(input.cui)) return { ok: false, error: "That CUI does not look right. Check the digits." };
   const { workspace, member } = await loadBrand(db, userId);
   if (member.role !== "owner") return { ok: false, error: "Only the workspace owner can change company details." };
+  if (workspace.representativeStatus === "passed" && (workspace.cui !== normalizeCui(input.cui) || workspace.name !== name)) {
+    return { ok: false, error: "Company name and CUI are locked after representative verification. Use a separate workspace for another company." };
+  }
   await db.transaction(async (tx) => {
     await tx.update(brandWorkspace).set({ name, cui: normalizeCui(input.cui)!, endClient, countryCode: "RO", updatedAt: new Date() }).where(eq(brandWorkspace.id, workspace.id));
     await tx.insert(auditLog).values(audit(userId, "brand.company_saved", workspace.id));

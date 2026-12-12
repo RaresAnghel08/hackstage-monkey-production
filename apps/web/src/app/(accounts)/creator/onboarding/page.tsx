@@ -5,12 +5,13 @@ import { safeNext } from "@/lib/safe-next";
 import { loadCreator } from "@/server/accounts/service";
 import { requireAccount } from "@/server/accounts/session";
 import { CONSENT_VERSION, type CreatorStepId } from "@/server/accounts/onboarding";
-import { LANGUAGES, splitCodes, LANGUAGE_CODES } from "@/server/accounts/profile-options";
-import { creatorAboutAction, creatorConsentAction, creatorProfileStepAction, creatorVerifyAction } from "../../actions";
+import { splitCodes, LANGUAGE_CODES } from "@/server/accounts/profile-options";
+import { creatorAboutAction, creatorProfileStepAction, creatorReadyAction, creatorVerifyAction } from "../../actions";
 import { ActionForm } from "../../forms";
+import { LanguagePicker } from "../../language-picker";
 import { AccountFlow, Bar, SimulatedChip, StepList, WhyNote } from "../../ui";
 
-const IDS: CreatorStepId[] = ["email", "about", "consent", "verification", "profile", "payout"];
+const IDS: CreatorStepId[] = ["email", "consent", "about", "verification", "profile", "payout"];
 
 export default async function CreatorOnboarding({ searchParams }: { searchParams: Promise<{ step?: string; next?: string }> }) {
   const sp = await searchParams;
@@ -40,8 +41,8 @@ export default async function CreatorOnboarding({ searchParams }: { searchParams
         progress={<StepList state={state} base="/creator" active={id} />}
       >
         <section className="acct-panel">
-          {next === "/become-a-model" ? (
-            <p className="acct-note">Two quick steps before you capture your face: <strong>About you</strong> and <strong>your likeness and permission</strong>.</p>
+          {next === "/become-a-model" || next?.startsWith("/creator/model") ? (
+            <p className="acct-note">One quick step before you create your model: three confirmations, about 30 seconds.</p>
           ) : null}
 
           {step.status === "blocked" && prereq ? (
@@ -67,22 +68,19 @@ export default async function CreatorOnboarding({ searchParams }: { searchParams
               <input id="displayName" name="displayName" type="text" defaultValue={profile.displayName ?? ""} required autoComplete="name" />
               <label htmlFor="city">City</label>
               <input id="city" name="city" type="text" defaultValue={profile.city ?? ""} required autoComplete="address-level2" />
-              <div className="check">
-                <input id="adult" name="adult" type="checkbox" defaultChecked={profile.adultConfirmedAt !== null} />
-                <label htmlFor="adult">I am 18 or older.</label>
-              </div>
-              <WhyNote>We keep only that you confirmed 18+ and when. Not your date of birth.</WhyNote>
+              <WhyNote>Shown to brands only on a listing you choose to publish.</WhyNote>
             </ActionForm>
           ) : id === "consent" ? (
             step.status === "done" ? (
               <p>You confirmed version {CONSENT_VERSION}. Nothing is published without a separate opt-in later.</p>
             ) : (
-              <ActionForm action={creatorConsentAction} submit="Confirm and continue" secondary={later}>
+              <ActionForm action={creatorReadyAction} submit="Confirm and continue" secondary={later}>
                 {hidden}
                 <p className="muted">Version {CONSENT_VERSION}.</p>
+                <div className="check"><input id="adult" name="adult" type="checkbox" defaultChecked={profile.adultConfirmedAt !== null} /><label htmlFor="adult">I am 18 or older.</label></div>
                 <div className="check"><input id="owns" name="owns" type="checkbox" /><label htmlFor="owns">The face I will submit is my own.</label></div>
                 <div className="check"><input id="permission" name="permission" type="checkbox" /><label htmlFor="permission">I have permission to submit it and license its use.</label></div>
-                <WhyNote>Your captures stay private. Brands see nothing until you verify, review a preview and choose to publish.</WhyNote>
+                <WhyNote>We keep that you confirmed 18+, not your date of birth. Your photos stay private: brands see nothing until you verify and choose to publish.</WhyNote>
               </ActionForm>
             )
           ) : id === "verification" ? (
@@ -98,19 +96,7 @@ export default async function CreatorOnboarding({ searchParams }: { searchParams
           ) : id === "profile" ? (
             <ActionForm action={creatorProfileStepAction} submit="Save" secondary={later}>
               {hidden}
-              <label htmlFor="bio">Short bio <span className="muted">· optional</span></label>
-              <textarea id="bio" name="bio" maxLength={280} rows={4} defaultValue={profile.bio ?? ""} placeholder="Warm on camera, at ease with lifestyle and product spots." />
-              <fieldset>
-                <legend>Languages you can perform in</legend>
-                <div className="acct-options">
-                  {LANGUAGES.map(([code, name]) => (
-                    <label key={code} className="acct-option">
-                      <input type="checkbox" name="languages" value={code} defaultChecked={splitCodes(profile.languages, LANGUAGE_CODES).includes(code)} />
-                      {name}
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
+              <LanguagePicker defaultChecked={splitCodes(profile.languages, LANGUAGE_CODES)} />
               <p className="muted">More details live on your <Link href="/creator/profile">profile</Link>.</p>
             </ActionForm>
           ) : (
