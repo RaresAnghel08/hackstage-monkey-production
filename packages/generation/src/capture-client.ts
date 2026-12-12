@@ -1,9 +1,14 @@
-import type { Angle, AssetStatus, IdentityPackageV1 } from "./types.js";
+import type { Angle, AssetStatus, EventsPage, IdentityPackageV1 } from "./types.js";
 
 export interface CaptureApi {
   assetStatus(assetId: string): Promise<AssetStatus>;
   getPackage(assetId: string, version: number): Promise<IdentityPackageV1>;
   getReference(assetId: string, version: number, angle: Angle): Promise<Buffer>;
+}
+
+/** Capture's outbox pull feed (`GET /events`, architecture.md §7.2). */
+export interface CaptureEventsApi {
+  events(after: number, limit: number): Promise<EventsPage>;
 }
 
 export class CaptureHttpError extends Error {
@@ -13,7 +18,7 @@ export class CaptureHttpError extends Error {
 }
 
 /** Client for the capture service's internal API (architecture.md §7.3). */
-export class CaptureClient implements CaptureApi {
+export class CaptureClient implements CaptureApi, CaptureEventsApi {
   constructor(private baseUrl: string, private token: string) {
     if (token.length < 16) throw new Error("CAPTURE_INTERNAL_TOKEN must be set");
   }
@@ -46,5 +51,10 @@ export class CaptureClient implements CaptureApi {
       `/identity-packages/${encodeURIComponent(assetId)}/versions/${version}/references/${angle}`,
     );
     return Buffer.from(await res.arrayBuffer());
+  }
+
+  async events(after: number, limit: number): Promise<EventsPage> {
+    const res = await this.get(`/events?after=${after}&limit=${limit}`);
+    return (await res.json()) as EventsPage;
   }
 }
