@@ -17,6 +17,9 @@ Define a `ReconstructionBackend` interface and keep 2D references as the always-
 
 Selection metrics: GLB success rate (target ≥ 8/10), identity similarity of mesh renders vs original references, render quality checks passing, wall time, cost per scan, licence terms.
 
+## Progress
+- 2026-12-12: the interface (`ReconstructionBackend` in `services/capture/src/capture/reconstruction.py`), the acceptance flow (render review, GLB validation, new package version on pass) and the evaluation harness (`python -m capture.cli eval-3d`, JSON + CSV report with the selection metrics above) exist. No candidate backend is implemented yet; tests use a deterministic fake. Status stays Proposed until the spike's results are in.
+
 ## Consequences
 - Easier: onboarding never depends on 3D working.
 - Harder: an extra evaluation harness to build before any backend ships.

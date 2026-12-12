@@ -2,6 +2,7 @@
 
   python -m capture.cli fetch-model
   python -m capture.cli migrate          (needs CAPTURE_DATABASE_URL)
+  python -m capture.cli eval-3d ASSETS_DIR --backend pkg.module:factory --out report/
   python -m capture.cli analyze clip.mp4 [--mirrored] [--package-dir out/]
   python -m capture.cli analyze front.png left34.png ... --source generated --package-dir out/
 """
@@ -9,9 +10,11 @@
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import cast
 
+from capture.analyzer import FaceAnalyzer, Mode
 from capture.app import build_service
 from capture.config import Settings
 from capture.model import DEFAULT_MODEL_PATH, fetch_model
@@ -29,6 +32,15 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("migrate", help="apply Postgres migrations (CAPTURE_DATABASE_URL)")
 
+    ev = sub.add_parser("eval-3d", help="evaluate a 3D reconstruction backend (ADR capture-0002)")
+    ev.add_argument("assets_dir", type=Path,
+                    help="one subfolder per fictional asset with front.png ... profile_right.png")
+    ev.add_argument("--backend", required=True, help="package.module:factory")
+    ev.add_argument("--out", type=Path, required=True, help="folder for report.json and report.csv")
+    ev.add_argument("--kind", default="fictional", choices=["fictional", "synthetic"])
+    ev.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
+    ev.add_argument("--min-quality", type=float, default=0.5)
+
     an = sub.add_parser("analyze", help="run the capture pipeline on a clip or photos")
     an.add_argument("inputs", nargs="+", type=Path)
     an.add_argument("--model", type=Path, default=DEFAULT_MODEL_PATH)
@@ -45,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.command == "migrate":
         return _migrate()
+    if args.command == "eval-3d":
+        return _eval_3d(args)
 
     is_video = len(args.inputs) == 1 and args.inputs[0].suffix.lower() in VIDEO_SUFFIXES
     source = cast(Source, args.source or ("guided_video" if is_video else "multi_angle_photos"))
@@ -88,6 +102,44 @@ def _migrate() -> int:
     finally:
         db.close()
     print("applied: " + (", ".join(applied) if applied else "nothing, already up to date"))
+    return 0
+
+
+def _mediapipe_factory(model: Path) -> Callable[[Mode], FaceAnalyzer]:
+    from capture.analyzer import MediaPipeFaceAnalyzer
+
+    def factory(mode: Mode) -> FaceAnalyzer:
+        return MediaPipeFaceAnalyzer(model, mode)
+
+    return factory
+
+
+def _eval_3d(args: argparse.Namespace) -> int:
+    from capture.reconstruction import (
+        ReviewConfig,
+        evaluate_backend,
+        load_asset_dir,
+        load_backend,
+        summarize,
+        write_report,
+    )
+    from capture.verify import FictionalOnlyVerifier
+
+    folders = sorted(p for p in args.assets_dir.iterdir() if p.is_dir())
+    if not folders:
+        print(f"no asset folders in {args.assets_dir}", file=sys.stderr)
+        return 2
+    rows = evaluate_backend(
+        load_backend(args.backend),
+        ((p.name, load_asset_dir(p)) for p in folders),
+        analyzer_factory=_mediapipe_factory(args.model),
+        verifier=FictionalOnlyVerifier(),
+        identity_kind=args.kind,
+        config=ReviewConfig(min_quality_score=args.min_quality),
+    )
+    json_path, csv_path = write_report(rows, args.out)
+    print(json.dumps(summarize(rows), indent=2))
+    print(f"report written to {json_path} and {csv_path}")
     return 0
 
 
