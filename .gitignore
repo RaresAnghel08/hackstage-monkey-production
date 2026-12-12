@@ -44,3 +44,6 @@ apps/web/playwright-report/
 
 # 3D scan tools (COLMAP, OpenMVS), fetched per machine
 services/capture/tools/
+# MediaPipe models (fetched by capture.cli fetch-model) and OpenMVS run logs
+services/capture/models/
+services/capture/*.log
