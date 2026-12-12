@@ -1,8 +1,8 @@
-# Artificial Faces
+# Statueto
 
 ## What we are building
 
-Artificial Faces is a marketplace for licensing a creator's likeness for AI-generated ads and for discovering original fictional characters. Creators contribute their own captured likeness, control how it can be used, and get paid for approved commercial use. Brands license a specific use and take the approved asset into generation tools they already know. The face remains the creator's. The transaction buys permission for a defined use.
+Statueto is a marketplace for licensing a creator's likeness for AI-generated ads and for discovering original fictional characters. Creators contribute their own captured likeness, control how it can be used, and get paid for approved commercial use. Brands license a specific use and take the approved asset into generation tools they already know. The face remains the creator's. The transaction buys permission for a defined use.
 
 **Build supply first.** Make creator onboarding, capture, private review and publishing work end to end. Build the first brand workspace for operators who already know image or video generation. Give them fast search, clear usage terms, an export they can actually use and a record of what was approved. Prove that workflow with a small seeded catalog before opening brand signups. The Hackstage demo uses a fictional character. Creator recruitment incentives, the first buyer segment and pricing can wait until the product works.
 
@@ -56,7 +56,7 @@ On withdrawal, hide the listing, block new requests and generation, cancel queue
 | What could break | Evidence that would change the plan |
 | --- | --- |
 | Uploads pile up and very few people finish capture or give commercial permission. | Measure capture completion, usable packages, approval to publish and time to listing across the first 10 adult creators. Watch people complete it. If fewer than 7 finish without help, fix the steps where they drop before widening recruitment. |
-| Skilled brand operators can already build an actor themselves. | Compare the same brief in Artificial Faces, Arcads or the buyer's current workflow. Measure time to approved usable output, identity continuity and whether the buyer uses the permission record. If permission and portability offer little value, test the rights workflow before investing in catalog scale. Arcads offers custom actors, and HeyGen already verifies consent for video Digital Twins. [Arcads AI avatars](https://help.arcads.ai/en/articles/17595054-ai-avatars-for-ads) · [HeyGen consent workflow](https://help.heygen.com/en/articles/12092609-recording-your-consent-video) |
+| Skilled brand operators can already build an actor themselves. | Compare the same brief in Statueto, Arcads or the buyer's current workflow. Measure time to approved usable output, identity continuity and whether the buyer uses the permission record. If permission and portability offer little value, test the rights workflow before investing in catalog scale. Arcads offers custom actors, and HeyGen already verifies consent for video Digital Twins. [Arcads AI avatars](https://help.arcads.ai/en/articles/17595054-ai-avatars-for-ads) · [HeyGen consent workflow](https://help.heygen.com/en/articles/12092609-recording-your-consent-video) |
 | The scan looks good in a turntable and falls apart in an ad. | Compare original photos and mesh renders on fixed briefs. Track identity drift, retries and acceptable output cost. Keep the 2D reference route usable while 3D is tested. |
 | Creator approval makes the workflow too slow. | Time invitation, first draft, creator decision and revision. Test narrow pre-approved brief scopes alongside final creative approval. Unanswered requests expire. |
 | Export makes abuse easy or removes the reason to return. | Test an expired link, a withdrawn listing, a changed creative and a downloaded file. Check what is enforceable in the product and whether teams return for additional licenses or renewals. |

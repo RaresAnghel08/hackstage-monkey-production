@@ -1,4 +1,4 @@
-# Artificial Faces: Architecture
+# Statueto: Architecture
 
 This is the binding technical contract for everyone who changes this repository, human or AI agent. [soul.md](soul.md) says **what** we build and **why**. This file says **how** the system is shaped and which rules no change may break.
 
@@ -53,7 +53,7 @@ Creators capture their own likeness, pass verification, review a private preview
 ## 3. Context diagram
 
 ```
-                ┌──────────────────────────── Artificial Faces ────────────────────────────┐
+                ┌──────────────────────────────── Statueto ────────────────────────────────┐
  Creator  ──►   │  web (creator app)                                                       │
  (mobile)       │     │                                                                    │
                 │     ▼                 ┌───────────────┐       ┌──────────────────────┐   │
@@ -269,6 +269,7 @@ ADRs live in `docs/adr/` using the template there. Accepted decisions summarized
 | 0003 | Postgres outbox instead of a message broker for v1 | Accepted |
 | 0004 | Separate identity-private storage and credentials from marketplace (I-2) | Accepted |
 | 0005 | One pure `policy` package for all permission checks | Accepted |
+| 0006 | Product name is Statueto; the landing page uses labeled fictional synthetic portraits | Accepted |
 
 Capture-specific ADRs (reconstruction backend, capture modality, quality thresholds) are owned by the capture module and live in `docs/adr/` with the `capture-` prefix.
 

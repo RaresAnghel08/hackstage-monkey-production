@@ -17,3 +17,7 @@ __pycache__/
 # Never commit captures or real faces (architecture.md I-2, rule 5)
 captures/
 *.raw.mp4
+
+# Local tooling config and generated TypeScript build cache
+.gemini/
+*.tsbuildinfo
