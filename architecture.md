@@ -270,6 +270,7 @@ ADRs live in `docs/adr/` using the template there. Accepted decisions summarized
 | 0004 | Separate identity-private storage and credentials from marketplace (I-2) | Accepted |
 | 0005 | One pure `policy` package for all permission checks | Accepted |
 | 0006 | Product name is Statueto; the landing page uses labeled fictional synthetic portraits | Accepted |
+| 0007 | lucide-react for icons; account screens read fictional fixtures until the server modules exist | Accepted |
 
 Capture-specific ADRs (reconstruction backend, capture modality, quality thresholds) are owned by the capture module and live in `docs/adr/` with the `capture-` prefix.
 
