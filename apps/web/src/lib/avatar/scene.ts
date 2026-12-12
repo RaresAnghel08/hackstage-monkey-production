@@ -9,7 +9,6 @@ import {
   type BufferGeometry, type Material, type Object3D, type Texture,
 } from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { CATEGORIES, type Look, type Manifest, type Preset, type Vec3 } from "./look";
 
@@ -18,6 +17,7 @@ type Recolor = { uTint: { value: Color }; uRecolor: { value: number }; uLum: { v
 type Loaded = { preset: Preset; group: Group; body: Mesh; bodyUniforms: { uHideBits: { value: number } };
   items: Map<string, { object: Object3D; recolor: Recolor[] }>; faceParts: Object3D[] };
 
+const HEIGHT_RANGE = 0.08; // the height slider spans ±8 %
 const FACE_BIAS = 0.022; // metres the scanned face is pulled toward the camera in depth only
 const srgbToLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
 
@@ -220,7 +220,6 @@ export class AvatarScene {
   readonly renderer: WebGLRenderer;
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(28, 3 / 4, 0.05, 30);
-  readonly controls: OrbitControls;
   private readonly root = new Group();
   private readonly loader = new GLTFLoader();
   private readonly cache = new Map<string, Promise<Loaded>>();
@@ -230,6 +229,12 @@ export class AvatarScene {
   private faceColor: Color | null = null;
   private look: Look | null = null;
   private view: View = "full";
+  /** The character turns around this point (the framing target); the camera stays put. */
+  private readonly pivot = new Group();
+  private yaw = 0;
+  private pitch = 0;
+  /** Called whenever the rotation changes, for the UI pad. */
+  onRotate: ((yaw: number, pitch: number) => void) | null = null;
   private disposed = false;
   private frame = 0;
 
@@ -248,17 +253,38 @@ export class AvatarScene {
     key.position.set(1.2, 2.4, 2.2);
     const rim = new DirectionalLight(0xdad2ec, 0.8);
     rim.position.set(-1.6, 2, -1.8);
-    this.scene.add(key, rim, this.root);
-    this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.enablePan = false;
-    this.controls.enableDamping = false;
-    this.controls.minDistance = 0.35;
-    this.controls.maxDistance = 6;
-    this.controls.minPolarAngle = Math.PI * 0.2;
-    this.controls.maxPolarAngle = Math.PI * 0.62;
-    this.controls.addEventListener("change", () => this.render());
+    this.pivot.add(this.root);
+    this.scene.add(key, rim, this.pivot);
+    canvas.addEventListener("pointerdown", this.onPointerDown);
     this.resize();
   }
+
+  /** Dragging the canvas turns the character: left-right is yaw, up-down is pitch, both all the way round. */
+  private readonly onPointerDown = (event: PointerEvent) => {
+    const start = { x: event.clientX, y: event.clientY, yaw: this.yaw, pitch: this.pitch };
+    this.canvas.setPointerCapture(event.pointerId);
+    const move = (e: PointerEvent) => this.setRotation(start.yaw + (e.clientX - start.x) * 0.6, start.pitch + (e.clientY - start.y) * 0.6);
+    const up = () => {
+      this.canvas.removeEventListener("pointermove", move);
+      this.canvas.removeEventListener("pointerup", up);
+      this.canvas.removeEventListener("pointercancel", up);
+    };
+    this.canvas.addEventListener("pointermove", move);
+    this.canvas.addEventListener("pointerup", up);
+    this.canvas.addEventListener("pointercancel", up);
+  };
+
+  /** Turn the character, in degrees; both axes wrap to -180..180. */
+  setRotation(yawDeg: number, pitchDeg: number) {
+    const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+    this.yaw = wrap(yawDeg);
+    this.pitch = wrap(pitchDeg);
+    this.pivot.rotation.set((this.pitch * Math.PI) / 180, (this.yaw * Math.PI) / 180, 0, "XYZ");
+    this.onRotate?.(this.yaw, this.pitch);
+    this.render();
+  }
+
+  get rotation() { return { yaw: this.yaw, pitch: this.pitch }; }
 
   private preset(id: string): Preset {
     const preset = this.manifest.presets.find(p => p.id === id) ?? this.manifest.presets[0];
@@ -335,7 +361,7 @@ export class AvatarScene {
       loaded.group.visible = true;
       await this.placeFace();
     }
-    const heightScale = 1 + 0.06 * look.height, buildScale = 1 + 0.07 * look.build;
+    const heightScale = 1 + HEIGHT_RANGE * look.height, buildScale = 1 + 0.07 * look.build;
     this.root.scale.set(buildScale, heightScale, buildScale);
 
     let hideBits = 0;
@@ -414,28 +440,28 @@ export class AvatarScene {
     return (preset?.height ?? 1.75) * this.root.scale.y;
   }
 
-  /** Point the camera at a framing; keeps the current orbit angle unless reset. */
-  frameView(view: View, reset = true) {
+  /**
+   * Point the camera at a framing. The full-body frame is sized for the tallest
+   * slider setting, so the height slider visibly changes height instead of the
+   * camera zooming to compensate. `resetRotation` turns the character to the
+   * framing's default angle.
+   */
+  frameView(view: View, resetRotation = true) {
     this.view = view;
     const preset = this.current?.preset;
     if (!preset) return;
-    const h = this.heightNow(), sy = this.root.scale.y;
-    const eyeY = preset.anchors.eyeLeft[1] * sy;
-    const spec = view === "full" ? { y: h * 0.47, span: h * 1.3 }
+    const tallest = preset.height * (1 + HEIGHT_RANGE);
+    const eyeY = preset.anchors.eyeLeft[1] * this.root.scale.y;
+    const spec = view === "full" ? { y: tallest * 0.47, span: tallest * 1.3 }
       : view === "portrait" ? { y: eyeY - 0.07, span: 0.52 }
       : { y: eyeY - 0.28, span: 0.95 };
     const fov = (this.camera.fov * Math.PI) / 180;
     const distance = spec.span / 2 / Math.tan(fov / 2);
-    this.controls.target.set(0, spec.y, 0);
-    if (reset) {
-      const yaw = view === "three-quarter" ? Math.PI / 5 : 0;
-      this.camera.position.set(Math.sin(yaw) * distance, spec.y + (view === "full" ? 0.05 : 0.02), Math.cos(yaw) * distance);
-    } else {
-      const dir = this.camera.position.clone().sub(this.controls.target);
-      if (dir.lengthSq() < 1e-6) dir.set(0, 0, 1);
-      this.camera.position.copy(this.controls.target).add(dir.normalize().multiplyScalar(distance));
-    }
-    this.controls.update();
+    this.pivot.position.set(0, spec.y, 0);
+    this.root.position.set(0, -spec.y, 0);
+    this.camera.position.set(0, spec.y + (view === "full" ? 0.05 : 0.02), distance);
+    this.camera.lookAt(0, spec.y, 0);
+    if (resetRotation) this.setRotation(view === "three-quarter" ? -36 : 0, 0);
     this.render();
   }
 
@@ -461,7 +487,9 @@ export class AvatarScene {
    * view is restored afterwards. `label` stamps the AI-generated notice (I-9).
    */
   snapshot(view: View, width: number, height: number, label: string | null): string {
-    const prev = { pos: this.camera.position.clone(), target: this.controls.target.clone(), view: this.view, ratio: this.renderer.getPixelRatio() };
+    const prev = { view: this.view, yaw: this.yaw, pitch: this.pitch, ratio: this.renderer.getPixelRatio() };
+    const notify = this.onRotate;
+    this.onRotate = null;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
@@ -488,12 +516,10 @@ export class AvatarScene {
     const url = out.toDataURL("image/png");
     this.scene.background = null;
     this.renderer.setPixelRatio(prev.ratio);
-    this.view = prev.view;
-    this.camera.position.copy(prev.pos);
-    this.controls.target.copy(prev.target);
     this.resize();
-    this.controls.update();
-    this.render();
+    this.frameView(prev.view, false);
+    this.setRotation(prev.yaw, prev.pitch);
+    this.onRotate = notify;
     return url;
   }
 
@@ -504,7 +530,8 @@ export class AvatarScene {
   dispose() {
     this.disposed = true;
     cancelAnimationFrame(this.frame);
-    this.controls.dispose();
+    this.onRotate = null;
+    this.canvas.removeEventListener("pointerdown", this.onPointerDown);
     void Promise.allSettled([...this.cache.values()]).then(results => {
       for (const r of results) {
         if (r.status !== "fulfilled") continue;

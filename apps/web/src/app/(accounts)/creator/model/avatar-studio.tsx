@@ -29,6 +29,7 @@ export function AvatarStudio({ owner, scan, onPortrait }: { owner: string; scan:
   const [view, setView] = useState<View>("full");
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [saved, setSaved] = useState<"clean" | "dirty" | "saved">("clean");
+  const [rotation, setRotation] = useState({ yaw: 0, pitch: 0 });
 
   // Build the scene once, then keep it in sync with the look.
   useEffect(() => {
@@ -41,8 +42,9 @@ export function AvatarStudio({ owner, scan, onPortrait }: { owner: string; scan:
       const stored = loadLook(owner);
       const first = stored && m.presets.some(p => p.id === stored.preset) ? stored : defaultLook(m.presets[0]?.id);
       const scene = new AvatarScene(target, m);
-      scene.controls.enableZoom = false;
-      sceneRef.current = scene;      observer = new ResizeObserver(() => scene.resize());
+      sceneRef.current = scene;
+      scene.onRotate = (yaw, pitch) => setRotation({ yaw, pitch });
+      observer = new ResizeObserver(() => scene.resize());
       observer.observe(target);
       setManifest(m);
       setLook(first);
@@ -123,6 +125,7 @@ export function AvatarStudio({ owner, scan, onPortrait }: { owner: string; scan:
         </p>
       </div>
       <div className="avatar-grid">
+        <div className="avatar-view-col">
         <div className="avatar-stage">
           <canvas ref={canvas} hidden={state === "error"} aria-label="3D avatar preview. Drag to rotate." />
           {state === "loading" && <p className="avatar-status" role="status">Loading the 3D body…</p>}
@@ -133,6 +136,9 @@ export function AvatarStudio({ owner, scan, onPortrait }: { owner: string; scan:
               <button key={v.id} type="button" className="avatar-pill" aria-pressed={view === v.id} disabled={busy} onClick={() => changeView(v.id)}>{v.label}</button>
             ))}
           </div>
+        </div>
+        <RotatePad yaw={rotation.yaw} pitch={rotation.pitch} disabled={busy}
+          onChange={(yaw, pitch) => sceneRef.current?.setRotation(yaw, pitch)} />
         </div>
 
         <div className="avatar-controls">
@@ -208,5 +214,56 @@ export function AvatarStudio({ owner, scan, onPortrait }: { owner: string; scan:
         </div>
       </div>
     </section>
+  );
+}
+
+/**
+ * XY pad for turning the character: horizontal is left-right (yaw), vertical is
+ * up-down (pitch), each the full -180..180 degrees. Arrow keys step 15 degrees.
+ */
+function RotatePad({ yaw, pitch, disabled, onChange }: {
+  yaw: number; pitch: number; disabled: boolean; onChange: (yaw: number, pitch: number) => void;
+}) {
+  const pad = useRef<HTMLDivElement>(null);
+  function fromPointer(e: React.PointerEvent<HTMLDivElement>) {
+    const box = pad.current!.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (e.clientX - box.left) / box.width));
+    const y = Math.max(0, Math.min(1, (e.clientY - box.top) / box.height));
+    onChange(Math.round(x * 360 - 180), Math.round(y * 360 - 180));
+  }
+  function onKey(e: React.KeyboardEvent<HTMLDivElement>) {
+    const step = { ArrowLeft: [-15, 0], ArrowRight: [15, 0], ArrowUp: [0, -15], ArrowDown: [0, 15] }[e.key];
+    if (e.key === "Home") { e.preventDefault(); onChange(0, 0); return; }
+    if (!step) return;
+    e.preventDefault();
+    onChange(yaw + step[0]!, pitch + step[1]!);
+  }
+  const deg = (d: number) => `${Math.round(d)}°`;
+  return (
+    <div className="avatar-rotate">
+      <div
+        ref={pad}
+        className="avatar-rotate-pad"
+        role="slider"
+        tabIndex={disabled ? -1 : 0}
+        aria-disabled={disabled}
+        aria-label="Rotate character. Left and right turn it around, up and down tip it over. Home resets."
+        aria-valuemin={-180}
+        aria-valuemax={180}
+        aria-valuenow={Math.round(yaw)}
+        aria-valuetext={`Left-right ${deg(yaw)}, up-down ${deg(pitch)}`}
+        onKeyDown={disabled ? undefined : onKey}
+        onPointerDown={disabled ? undefined : e => { e.currentTarget.setPointerCapture(e.pointerId); fromPointer(e); }}
+        onPointerMove={disabled ? undefined : e => { if (e.currentTarget.hasPointerCapture(e.pointerId)) fromPointer(e); }}
+      >
+        <span className="avatar-rotate-dot" style={{ left: `${((yaw + 180) / 360) * 100}%`, top: `${((pitch + 180) / 360) * 100}%` }} />
+      </div>
+      <div className="avatar-rotate-info">
+        <span className="avatar-rotate-title">Rotate 360°</span>
+        <span className="muted">Left-right {deg(yaw)}</span>
+        <span className="muted">Up-down {deg(pitch)}</span>
+        <button type="button" className="btn-link" disabled={disabled} onClick={() => onChange(0, 0)}>Face front</button>
+      </div>
+    </div>
   );
 }
