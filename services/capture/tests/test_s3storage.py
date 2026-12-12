@@ -1,6 +1,7 @@
 """S3 storage adapter against moto's in-process S3 (no network, no real credentials)."""
 
 import io
+import os
 from dataclasses import replace
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -119,7 +120,8 @@ def test_open_local_downloads_privately_and_cleans_up(storage):
     uri = storage.put(RAW, "cap_1/uploads/clip.webm", b"video")
     with storage.open_local(uri) as path:
         assert path.read_bytes() == b"video" and path.suffix == ".webm"
-        assert (path.parent.stat().st_mode & 0o077) == 0
+        if os.name != "nt":  # POSIX mode bits; on Windows the user-profile ACL protects it
+            assert (path.parent.stat().st_mode & 0o077) == 0
         seen = path
     assert not seen.exists() and not seen.parent.exists()
     with pytest.raises(KeyError), storage.open_local("s3://raw-captures/cap_1/missing.webm"):

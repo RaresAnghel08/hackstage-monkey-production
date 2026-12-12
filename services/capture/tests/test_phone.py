@@ -1,5 +1,6 @@
 """Phone pairing for the self-test (ADR capture-0007)."""
 
+import os
 import ssl
 import time
 from datetime import timedelta
@@ -130,7 +131,8 @@ def test_self_signed_certificate(tmp_path):
     san = parsed.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     assert [str(ip) for ip in san.get_values_for_type(x509.IPAddress)] == ["192.168.1.20"]
     assert len(cert_fingerprint(cert).split(":")) == 32
-    assert key.stat().st_mode & 0o077 == 0
+    if os.name != "nt":  # POSIX mode bits; on Windows the user-profile ACL protects the file
+        assert key.stat().st_mode & 0o077 == 0
     assert detect_lan_ip().count(".") == 3
 
 
