@@ -203,6 +203,7 @@ Canonical icon map. Use these for these meanings everywhere:
 | Simulated | `FlaskConical` |
 | Info, help | `Info` |
 | Warning | `TriangleAlert` |
+| Alerts, notifications | `Bell` |
 | Settings | `Settings2` |
 | Earnings, payout | `Wallet` |
 | Play preview | `Play` (filled) |

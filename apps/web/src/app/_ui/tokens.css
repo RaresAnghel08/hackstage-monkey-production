@@ -1,0 +1,59 @@
+/* Design tokens from design-rules.md sections 2 to 4. Scoped to .app so the landing page keeps its own values. */
+.app {
+  /* 2.1 Neutrals */
+  --bg: #fdfcfc;
+  --surface: #ffffff;
+  --surface-stone: #f5f3f1;
+  --fg: #000000;
+  --fg-muted: #777169;
+  --fg-subtle: #a59f97;
+  --fg-strong-muted: #44403b;
+  --border: #e5e5e5;
+  --border-warm: #ebe8e4;
+  --overlay-5: rgba(0, 0, 0, 0.05);
+  --overlay-30: rgba(0, 0, 0, 0.3);
+  --status-danger: #f41a2f;
+  --status-info: #0a59d2;
+
+  /* 2.2 Pastel palette */
+  --blush-100: #f9eae6;
+  --blush-200: #f2d6cf;
+  --blush-ink: #7a3a2e;
+  --apricot-100: #fbeedf;
+  --apricot-200: #f5dcc0;
+  --apricot-ink: #7a4a17;
+  --butter-100: #f8f2d9;
+  --butter-200: #efe4b3;
+  --butter-ink: #6b5a12;
+  --sage-100: #e6efe4;
+  --sage-200: #cfe1cb;
+  --sage-ink: #2f5a3a;
+  --mist-100: #e5eef6;
+  --mist-200: #ccddec;
+  --mist-ink: #274e78;
+  --lavender-100: #ede9f6;
+  --lavender-200: #dad2ec;
+  --lavender-ink: #4b3f7a;
+
+  /* 3 Typography */
+  --font-display: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-body: var(--font-inter), "Inter", system-ui, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  /* 4 Shape and layout */
+  --radius-pill: 9999px;
+  --radius-card: 16px;
+  --radius-card-sm: 12px;
+  --radius-xs: 4px;
+  --header-h: 4rem;
+  --content-max: 81.625rem;
+  --gutter: 1.25rem;
+  --shadow-float: 0 8px 30px rgba(0, 0, 0, 0.08);
+  --ease: 180ms ease-out;
+}
+
+@media (min-width: 1024px) {
+  .app {
+    --gutter: 6.25rem;
+  }
+}
