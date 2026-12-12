@@ -1,0 +1,12 @@
+{
+  "name": "statueto",
+  "private": true,
+  "packageManager": "pnpm@12.29.0",
+  "scripts": {
+    "dev": "pnpm --filter @statueto/web dev",
+    "build": "pnpm --filter @statueto/web build",
+    "lint": "pnpm --filter @statueto/web lint",
+    "typecheck": "pnpm --filter @statueto/web typecheck",
+    "test": "pnpm --filter @statueto/web test"
+  }
+}

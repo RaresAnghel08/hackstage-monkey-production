@@ -29,4 +29,7 @@ services/capture/models/*.task
 
 # Generation drafts (private, local only)
 packages/generation/.drafts/
-packages/generation/node_modules/
+
+# Local tooling config and generated TypeScript build cache
+.gemini/
+*.tsbuildinfo
