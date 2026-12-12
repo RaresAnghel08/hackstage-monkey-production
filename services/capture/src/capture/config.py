@@ -32,6 +32,7 @@ class Settings:
     s3_endpoint_url: str | None = None  # MinIO, R2 or another S3-compatible endpoint
     s3_region: str | None = None
     s3_kms_key_id: str | None = None  # unset: SSE-S3 (AES256); set: SSE-KMS with this key
+    worker_poll_s: float = 1.0  # how often the job worker looks for queued jobs
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -51,4 +52,5 @@ class Settings:
             s3_endpoint_url=os.environ.get("CAPTURE_S3_ENDPOINT_URL") or None,
             s3_region=os.environ.get("CAPTURE_S3_REGION") or None,
             s3_kms_key_id=os.environ.get("CAPTURE_S3_KMS_KEY_ID") or None,
+            worker_poll_s=float(os.environ.get("CAPTURE_WORKER_POLL_S", "1")),
         )

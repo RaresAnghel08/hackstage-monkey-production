@@ -25,7 +25,7 @@ from capture.domain import Angle
 from capture.ingest import IngestError
 from capture.normalize import NormalizationError
 from capture.package import FictionalOnlyViolation, PackageIntegrityError
-from capture.service import VIDEO_SUFFIXES, CaptureService, PackageBlocked, report_to_dict
+from capture.service import VIDEO_SUFFIXES, AnalysisFailed, CaptureService, PackageBlocked
 from capture.session import InvalidTransition
 from capture.storage import StorageError
 
@@ -63,6 +63,7 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(ConsentError, _error(403))
     app.add_exception_handler(InvalidTransition, _error(409))
     app.add_exception_handler(PackageBlocked, _error(409))
+    app.add_exception_handler(AnalysisFailed, _error(422))
     app.add_exception_handler(IngestError, _error(422))
     app.add_exception_handler(NormalizationError, _error(422))
     app.add_exception_handler(StorageError, _error(413))
@@ -92,10 +93,15 @@ def create_session_from_body(service: CaptureService, body: CreateSession) -> di
 def analyze_uploads(
     service: CaptureService, session_id: str, files: list[UploadFile], mirrored: bool
 ) -> dict[str, Any]:
-    """One video file, or one photo per angle (up to MAX_PHOTOS)."""
+    """Store one video file, or one photo per angle (up to MAX_PHOTOS), and queue analysis.
+
+    Returns the report right away (202). With the Postgres job queue its state is
+    `analyzing` until the worker finishes; poll GET .../report. The in-memory queue runs the
+    job before answering, so the report is already final and job errors raise as before.
+    """
     service.sessions.get(session_id)
     if len(files) == 1 and _is_video(files[0]):
-        service.analyze_video_stream(
+        job = service.submit_video_stream(
             session_id, files[0].file, files[0].filename or "upload", mirrored
         )
     else:
@@ -107,8 +113,10 @@ def analyze_uploads(
             if len(data) > MAX_PHOTO_BYTES:
                 raise HTTPException(status_code=413, detail="photo too large")
             photos.append(data)
-        service.analyze_photos(session_id, photos, mirrored)
-    return report_to_dict(service.sessions.get(session_id))
+        job = service.submit_photos(session_id, photos, mirrored)
+    if service.jobs.inline:
+        service.run_job_now(job)
+    return service.report(session_id)
 
 
 def events_page(service: CaptureService, after: int, limit: int) -> dict[str, Any]:
@@ -163,7 +171,7 @@ def create_app(
         erased = service.withdraw_consent(asset_id)
         return {"asset_id": asset_id, "erased_sessions": erased}
 
-    @app.post("/capture-sessions/{session_id}/frames")
+    @app.post("/capture-sessions/{session_id}/frames", status_code=202)
     def upload_frames(
         session_id: str,
         files: Annotated[list[UploadFile], File()],

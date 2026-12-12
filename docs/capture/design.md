@@ -1,6 +1,6 @@
 # Capture: from a face scan to an identity package
 
-**Module:** `capture` (architecture.md §4) · **Owner:** Rares · **Status:** Draft v0.3 (S1–S8 and S10 implemented in `services/capture`, persisted in Postgres per ADR capture-0005) · **Date:** 2026-12-12
+**Module:** `capture` (architecture.md §4) · **Owner:** Rares · **Status:** Draft v0.4 (S1–S8 and S10 implemented in `services/capture`, persisted in Postgres per ADR capture-0005, analysis as leased jobs) · **Date:** 2026-12-12
 
 This document designs how a creator's face becomes a **digital asset**: the versioned `identity-package/v1` that the marketplace, licensing and generation modules consume. It follows architecture.md; where they disagree, architecture.md wins and this doc gets fixed.
 
@@ -56,9 +56,9 @@ This document designs how a creator's face becomes a **digital asset**: the vers
                                                   S10 retention ─ delete raw frames/templates
 ```
 
-Uploads go to `POST /capture-sessions/{id}/frames` as one video or up to twelve photos. The clip is deleted right after analysis, and only the best frame per angle is written to C3, so the selector streams frames and never holds more than five full frames in memory.
+Uploads go to `POST /capture-sessions/{id}/frames` as one video or up to twelve photos. The upload is kept in C3 only until its analysis job ends, and only the best frame per angle is written to C3, so the selector streams frames and never holds more than five full frames in memory.
 
-Every stage is a job in the `jobs` table (ADR-0003) keyed by `(capture_session_id, stage, input_hash)`, so retries are idempotent and a crashed worker resumes. **v0.3:** sessions, consents, package versions, bindings and the outbox are in Postgres (`identity_private`, ADR capture-0005); the job table is not built yet, so analysis still runs in the request. It runs outside any transaction, and its results commit only if the session is still `analyzing`, so a withdrawal during analysis wins.
+Every stage is a job in the `jobs` table (ADR-0003) keyed by `(capture_session_id, stage, input_hash)`, so retries are idempotent and a crashed worker resumes. **v0.3:** sessions, consents, package versions, bindings and the outbox are in Postgres (`identity_private`, ADR capture-0005); **v0.4:** the `jobs` table is built: the request stores the upload and queues an `analyze` job (202), and a worker claims it with a lease (`FOR UPDATE SKIP LOCKED`). Transient failures retry with backoff (3 attempts); a bad file, a gone consent or a session that moved on fail at once, and a final failure puts the session back where it was. Frame names depend only on the attempt, so a rerun after a crash overwrites what the dead run wrote, and the commit marks the job done in the same transaction, so events are emitted once. Package builds still run in the request. Analysis runs outside any transaction, and its results commit only if the session is still `analyzing`, so a withdrawal during analysis wins.
 
 ### Session state machine
 
@@ -141,7 +141,7 @@ Behind a `ReconstructionBackend` interface (`reconstruct(references) -> Reconstr
 | No face in clip | `needs_retake` for all angles with reason "We couldn't see your face" |
 | Some angles fail | `needs_retake` listing only those angles; accepted angles kept |
 | Consistency fails | Block package; flag for human review; never auto-retry with other frames silently |
-| Worker crash | Job lease expires, another worker resumes the same idempotent stage |
+| Worker crash | Job lease (5 min) expires, another worker resumes the same idempotent stage; after the last attempt the job is reaped, the session restored and the upload deleted |
 | 3D fails | Log metrics, keep 2D package, no user-facing error |
 
 ---

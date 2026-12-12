@@ -19,6 +19,7 @@ from capture.consent import ConsentError
 from capture.package import PackageIntegrityError
 from capture.postgres import (
     PostgresDatabase,
+    PostgresJobQueue,
     PostgresOutbox,
     PostgresPackageStore,
     PostgresSessionRepository,
@@ -66,6 +67,7 @@ def pg_service(db, tmp_path, *scripts, clock=None, analyzer_factory=None, **kw):
         packages=PostgresPackageStore(db),
         sessions=PostgresSessionRepository(db),
         outbox=PostgresOutbox(db),
+        jobs=PostgresJobQueue(db),
         clock=clock or Clock(),
         **kw,
     )
@@ -81,7 +83,9 @@ def clip(tmp_path):
 def test_migrations_are_idempotent(db_url):
     database = PostgresDatabase(db_url)
     try:
-        assert database.migrate() == ["0001_identity_private.sql", "0002_outbox_feed.sql"]
+        assert database.migrate() == [
+            "0001_identity_private.sql", "0002_outbox_feed.sql", "0003_jobs.sql"
+        ]
         assert database.migrate() == []
     finally:
         database.close()

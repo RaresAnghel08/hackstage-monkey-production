@@ -45,7 +45,7 @@ def test_full_flow(client, tmp_path):
     with clip.open("rb") as f:
         r = client.post(f"/capture-sessions/{sid}/frames", headers=H,
                         files=[("files", ("clip.avi", f, "video/x-msvideo"))])
-    assert r.status_code == 200 and r.json()["state"] == "ready_for_review"
+    assert r.status_code == 202 and r.json()["state"] == "ready_for_review"  # inline queue
 
     assert client.get(f"/capture-sessions/{sid}/report", headers=H).json()["complete"]
     pkg = client.post(f"/capture-sessions/{sid}/package", headers=H).json()

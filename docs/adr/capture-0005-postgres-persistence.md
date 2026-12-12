@@ -26,7 +26,7 @@ Plain SQL keeps the immutability and separation rules visible and testable at th
 ## Consequences
 - Easier: sessions survive restarts; withdrawal and expiry erase data the process no longer holds in memory; the DB itself refuses edits to published versions.
 - Harder: a `ContextVar` transaction is implicit, so code that spawns threads inside a transaction must not expect them to join it. Storage writes are not transactional: a rolled-back package build can leave unreferenced files under the asset prefix, removed on erasure.
-- Not yet: the `jobs` table with leases (analysis still runs inside the request) and the insert-only `audit` schema (I-12).
+- Not yet: the insert-only `audit` schema (I-12); package builds still run in the request.
 
 ## Revisions
 - **Pull feed (2026-12-12).** Consumers read `GET /events?after=<seq>` and keep their own cursor, rather than capture pushing to each of them. The feed ignores `delivered_at`, which tracks only the push relay, so any number of consumers can read one stream. `stream_id` changes when `seq` restarts. On Postgres, migration `0002_outbox_feed.sql` records each row's transaction id (`xid8`), and the feed hides rows newer than the oldest running transaction, so a late commit of an earlier `seq` is never skipped. The generation module is the first consumer (`identity.asset.erased` → delete local drafts).
@@ -34,6 +34,6 @@ Plain SQL keeps the immutability and separation rules visible and testable at th
 
 ## Action items
 1. [x] Repositories, outbox, migrations, purge loop and tests against a real Postgres (`tests/test_postgres.py`).
-2. [ ] Job table with `FOR UPDATE SKIP LOCKED` leases for analysis and package builds.
+2. [x] Job table with `FOR UPDATE SKIP LOCKED` leases for analysis (`0003_jobs.sql`, `capture/jobs.py`, `JobWorker`); package builds stay in the request until they need it.
 3. [x] Event consumer: pull feed `GET /events`, consumed by the generation module.
 4. [ ] Separate database roles: migrator vs. runtime role with no DDL rights on `identity_private`.

@@ -15,6 +15,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | S7 | `preview.py` | Animated WebP turntable from the references. |
 | S8 | `package.py` | Content hash, immutable versions, core vs bindings, schema validation, `FICTIONAL_ONLY` guard. |
 | S9 | `reconstruction.py`, `glb.py` | 3D plumbing without a backend: `ReconstructionBackend` interface, render review (same quality checks + identity consistency), GLB validation, a new package version with the GLB on pass, and the `eval-3d` harness for the spike (ADR capture-0002). |
+| — | `jobs.py`, `maintenance.py` | Job table with leases (ADR-0003): an upload is stored in C3 and queued as an `analyze` job keyed by session, stage and input hash; `JobWorker` runs it outside the request, retries with backoff and resumes after a crashed worker's lease expires. |
 | S10 | `service.py`, `maintenance.py` | Purges raw frames after 7 days (packaged) or 24 h (abandoned), and on `creator.withdrawn`; erases assets whose demo consent expired. A background thread runs the purge every `CAPTURE_PURGE_INTERVAL_S`. |
 | — | `service.py`, `session.py`, `events.py` | Session state machine, retakes, outbox events. |
 | — | `persistence.py`, `postgres.py`, `codec.py`, `migrations/` | Repository interfaces, the Postgres implementation in schema `identity_private`, JSON round trips for the session aggregate, SQL migrations (ADR capture-0005). |
@@ -24,7 +25,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | — | `devui.py`, `devui.html` | Localhost-only self-test page (`CAPTURE_DEV_UI=true`): consent, webcam capture, retakes, preview, generation, erase. See [self-test.md](../../docs/capture/self-test.md). |
 | — | `consent.py` | Recorded, scoped, expiring consent for the Hackstage juror scan; withdrawal or expiry erases the asset (ADR capture-0004). |
 
-Only the best frame per angle is ever written to C3. The uploaded clip is deleted as soon as it has been analyzed.
+Only the best frame per angle is kept in C3. The upload lives in C3 only while its job runs: it is deleted when the job succeeds or fails for good, and the purge removes it with the session.
 
 ## Setup
 
@@ -54,7 +55,7 @@ Start the internal API (the web app proxies to it):
 $env:CAPTURE_INTERNAL_TOKEN = "<at least 16 random characters>"; .venv\Scripts\uvicorn capture.app:create_default_app --factory --port 8100
 ```
 
-Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)), `CAPTURE_DATABASE_URL` (unset: in-memory), `CAPTURE_PURGE_INTERVAL_S` (default 300; 0 turns the background purge off), `CAPTURE_STORAGE` (`local` or `s3`, default `local`).
+Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)), `CAPTURE_DATABASE_URL` (unset: in-memory), `CAPTURE_PURGE_INTERVAL_S` (default 300; 0 turns the background purge off), `CAPTURE_STORAGE` (`local` or `s3`, default `local`), `CAPTURE_WORKER_POLL_S` (default 1; how often the job worker looks for queued analysis).
 
 ### Object storage
 
@@ -67,6 +68,8 @@ Without `CAPTURE_DATABASE_URL`, sessions and packages live in memory and the sto
 ```powershell
 $env:CAPTURE_DATABASE_URL = "postgresql://capture@localhost:5432/statueto"; .venv\Scripts\python -m capture.cli migrate
 ```
+
+**Uploads are asynchronous with Postgres.** `POST /capture-sessions/{id}/frames` stores the clip or photos, moves the session to `analyzing`, queues the job in the same transaction and answers `202` with the report; poll `GET .../report` until `state` is no longer `analyzing`. The report's `analysis` field shows the job (`state`, `attempts`, `max_attempts`, `error` as an exception class name). The same file sent again while its job is pending returns the same job. A job that fails for good puts the session back where it was. With the in-memory queue the job runs before the response, so the `202` already carries the final report.
 
 Each state change and the outbox event that announces it commit in one transaction.
 
@@ -92,7 +95,7 @@ The MediaPipe integration tests run once the model is downloaded (on Linux they 
 
 ## Not built yet
 
-- Job table with leases (ADR-0003): analysis still runs inside the HTTP request.
+- A job stage for package builds (they are fast and still run in the request).
 - The insert-only `audit` schema (I-12). Web and marketplace do not consume the event feed yet.
 - A real identity verifier for real creators (liveness + face compare via a vetted provider).
 - A 3D reconstruction backend: the interface, acceptance flow and `eval-3d` harness exist; the spike picks the backend (ADR capture-0002).

@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from capture.analyzer import FaceAnalyzer, MediaPipeFaceAnalyzer, Mode
 from capture.api import create_app
 from capture.config import Settings
-from capture.maintenance import PurgeLoop
+from capture.maintenance import JobWorker, PurgeLoop
 from capture.service import CaptureService
 from capture.storage import PACKAGES, RAW, LocalStorage, Storage
 from capture.verify import FictionalOnlyVerifier
@@ -67,6 +67,7 @@ def _repositories(settings: Settings) -> dict[str, Any]:
         return {}
     from capture.postgres import (
         PostgresDatabase,
+        PostgresJobQueue,
         PostgresOutbox,
         PostgresPackageStore,
         PostgresSessionRepository,
@@ -79,6 +80,7 @@ def _repositories(settings: Settings) -> dict[str, Any]:
         "packages": PostgresPackageStore(db),
         "sessions": PostgresSessionRepository(db),
         "outbox": PostgresOutbox(db),
+        "jobs": PostgresJobQueue(db),
     }
 
 
@@ -88,14 +90,19 @@ def create_default_app() -> FastAPI:
     app = create_app(service, settings.internal_token, settings.dev_ui)
     purge = PurgeLoop(service, settings.purge_interval_s) if settings.purge_interval_s > 0 else None
     persistent = settings.database_url is not None
+    worker = None if service.jobs.inline else JobWorker(service, settings.worker_poll_s)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if purge is not None:
             purge.start()
+        if worker is not None:
+            worker.start()
         try:
             yield
         finally:
+            if worker is not None:
+                worker.stop()
             if purge is not None:
                 purge.stop()
             if not persistent:
