@@ -11,7 +11,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from importlib import resources
 from typing import Any
 
@@ -25,6 +25,7 @@ from capture.codec import report_from_json, report_to_json, selected_from_json, 
 from capture.consent import ConsentRecord
 from capture.domain import Angle
 from capture.events import Event
+from capture.jobs import CANCELLED, DEFAULT_MAX_ATTEMPTS, Job, JobState, new_job_id
 from capture.package import PackageIntegrityError
 from capture.session import CaptureSession, SessionState
 
@@ -415,4 +416,155 @@ def _event(r: DictRow) -> Event:
     return Event(
         event_id=r["event_id"], type=r["type"], occurred_at=_ts(r["occurred_at"]),
         payload=dict(r["payload"]),
+    )
+
+
+_JOB_COLUMNS = (
+    "id, capture_session_id, stage, input_hash, payload, state, attempts, max_attempts,"
+    " run_after, lease_until, last_error, created_at, updated_at"
+)
+
+
+class PostgresJobQueue:
+    """`identity_private.jobs`: leases, retries and SKIP LOCKED claims (ADR-0003)."""
+
+    def __init__(self, db: PostgresDatabase) -> None:
+        self._db = db
+
+    @property
+    def inline(self) -> bool:
+        return False
+
+    def find(self, session_id: str, stage: str, input_hash: str) -> Job | None:
+        return self._one(
+            f"SELECT {_JOB_COLUMNS} FROM {SCHEMA}.jobs"
+            " WHERE capture_session_id = %s AND stage = %s AND input_hash = %s",
+            (session_id, stage, input_hash),
+        )
+
+    def enqueue(
+        self, session_id: str, stage: str, input_hash: str, payload: dict[str, Any],
+        now: datetime, max_attempts: int = DEFAULT_MAX_ATTEMPTS,
+    ) -> tuple[Job, bool]:
+        with self._db.transaction():
+            job = self._one(
+                f"""INSERT INTO {SCHEMA}.jobs AS j
+                    (id, capture_session_id, stage, input_hash, payload, state, attempts,
+                     max_attempts, run_after, created_at, updated_at)
+                    VALUES (%(id)s, %(sid)s, %(stage)s, %(hash)s, %(payload)s, 'queued', 0,
+                            %(max)s, %(now)s, %(now)s, %(now)s)
+                    ON CONFLICT (capture_session_id, stage, input_hash) DO UPDATE
+                    SET payload = EXCLUDED.payload, state = 'queued', attempts = 0,
+                        max_attempts = EXCLUDED.max_attempts, run_after = EXCLUDED.run_after,
+                        lease_until = NULL, last_error = NULL, updated_at = EXCLUDED.updated_at
+                    WHERE j.state IN ('succeeded', 'failed')
+                    RETURNING {_JOB_COLUMNS}""",
+                {"id": new_job_id(), "sid": session_id, "stage": stage, "hash": input_hash,
+                 "payload": Jsonb(payload), "max": max_attempts, "now": now},
+            )
+            if job is not None:
+                return job, True
+            existing = self.find(session_id, stage, input_hash)
+            if existing is None:  # pragma: no cover - the conflicting row cannot vanish here
+                raise KeyError(f"job for {session_id}/{stage} vanished")
+            return existing, False
+
+    def claim(self, now: datetime, lease: timedelta, job_id: str | None = None) -> Job | None:
+        runnable = (
+            "((state = 'queued' AND (run_after <= %(now)s OR %(by_id)s))"
+            " OR (state = 'running' AND lease_until <= %(now)s AND attempts < max_attempts))"
+        )
+        where = f"{runnable} AND id = %(id)s" if job_id is not None else runnable
+        return self._one(
+            f"""WITH next AS (
+                    SELECT id FROM {SCHEMA}.jobs WHERE {where}
+                    ORDER BY run_after, created_at LIMIT 1 FOR UPDATE SKIP LOCKED)
+                UPDATE {SCHEMA}.jobs j SET state = 'running', attempts = j.attempts + 1,
+                    lease_until = %(lease_until)s, updated_at = %(now)s
+                FROM next WHERE j.id = next.id
+                RETURNING {", ".join("j." + c.strip() for c in _JOB_COLUMNS.split(","))}""",
+            {"now": now, "by_id": job_id is not None, "id": job_id,
+             "lease_until": now + lease},
+        )
+
+    def succeed(self, job_id: str, now: datetime) -> Job | None:
+        return self._one(
+            f"""UPDATE {SCHEMA}.jobs SET state = 'succeeded', lease_until = NULL,
+                last_error = NULL, updated_at = %s WHERE id = %s AND state = 'running'
+                RETURNING {_JOB_COLUMNS}""",
+            (now, job_id),
+        )
+
+    def fail(
+        self, job_id: str, error: str, now: datetime, retry_at: datetime | None
+    ) -> Job | None:
+        return self._one(
+            f"""UPDATE {SCHEMA}.jobs SET lease_until = NULL, last_error = %(error)s,
+                updated_at = %(now)s,
+                state = CASE WHEN %(final)s OR attempts >= max_attempts
+                             THEN 'failed' ELSE 'queued' END,
+                run_after = COALESCE(%(retry_at)s, run_after)
+                WHERE id = %(id)s AND state = 'running'
+                RETURNING {_JOB_COLUMNS}""",
+            {"error": error, "now": now, "final": retry_at is None, "retry_at": retry_at,
+             "id": job_id},
+        )
+
+    def expired_exhausted(self, now: datetime) -> list[Job]:
+        return self._all(
+            f"""SELECT {_JOB_COLUMNS} FROM {SCHEMA}.jobs WHERE state = 'running'
+                AND lease_until <= %s AND attempts >= max_attempts ORDER BY created_at""",
+            (now,),
+        )
+
+    def mark_failed(self, job_id: str, error: str, now: datetime) -> Job | None:
+        return self._one(
+            f"""UPDATE {SCHEMA}.jobs SET state = 'failed', lease_until = NULL,
+                last_error = %s, updated_at = %s
+                WHERE id = %s AND state IN ('queued', 'running')
+                RETURNING {_JOB_COLUMNS}""",
+            (error, now, job_id),
+        )
+
+    def cancel_for_session(self, session_id: str, now: datetime) -> list[Job]:
+        return self._all(
+            f"""UPDATE {SCHEMA}.jobs SET state = 'failed', lease_until = NULL,
+                last_error = %s, updated_at = %s
+                WHERE capture_session_id = %s AND state IN ('queued', 'running')
+                RETURNING {_JOB_COLUMNS}""",
+            (CANCELLED, now, session_id),
+        )
+
+    def get(self, job_id: str) -> Job:
+        job = self._one(f"SELECT {_JOB_COLUMNS} FROM {SCHEMA}.jobs WHERE id = %s", (job_id,))
+        if job is None:
+            raise KeyError(f"job {job_id} not found")
+        return job
+
+    def latest(self, session_id: str, stage: str) -> Job | None:
+        return self._one(
+            f"""SELECT {_JOB_COLUMNS} FROM {SCHEMA}.jobs
+                WHERE capture_session_id = %s AND stage = %s
+                ORDER BY updated_at DESC, created_at DESC LIMIT 1""",
+            (session_id, stage),
+        )
+
+    def _one(self, sql: str, params: Any) -> Job | None:
+        with self._db.connection() as conn:
+            row = conn.execute(sql, params).fetchone()
+        return None if row is None else _job(row)
+
+    def _all(self, sql: str, params: Any) -> list[Job]:
+        with self._db.connection() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [_job(r) for r in rows]
+
+
+def _job(r: DictRow) -> Job:
+    return Job(
+        id=r["id"], capture_session_id=r["capture_session_id"], stage=r["stage"],
+        input_hash=r["input_hash"], payload=dict(r["payload"]), state=JobState(r["state"]),
+        attempts=r["attempts"], max_attempts=r["max_attempts"], run_after=r["run_after"],
+        lease_until=r["lease_until"], last_error=r["last_error"],
+        created_at=r["created_at"], updated_at=r["updated_at"],
     )

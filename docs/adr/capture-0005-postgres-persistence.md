@@ -26,11 +26,11 @@ Plain SQL keeps the immutability and separation rules visible and testable at th
 ## Consequences
 - Easier: sessions survive restarts; withdrawal and expiry erase data the process no longer holds in memory; the DB itself refuses edits to published versions.
 - Harder: a `ContextVar` transaction is implicit, so code that spawns threads inside a transaction must not expect them to join it. Storage writes are not transactional: a rolled-back package build can leave unreferenced files under the asset prefix, removed on erasure.
-- Not yet: the `jobs` table with leases (analysis still runs inside the request), a consumer for the outbox relay (events stay pending until the web app or a worker consumes them), and the insert-only `audit` schema (I-12).
+- Not yet: a consumer for the outbox relay (events stay pending until the web app or a worker consumes them), and the insert-only `audit` schema (I-12).
 - Revisit when: the job table lands, or a second service needs these events at volume (ADR-0003).
 
 ## Action items
 1. [x] Repositories, outbox, migrations, purge loop and tests against a real Postgres (`tests/test_postgres.py`).
-2. [ ] Job table with `FOR UPDATE SKIP LOCKED` leases for analysis and package builds.
+2. [x] Job table with `FOR UPDATE SKIP LOCKED` leases for analysis (`0002_jobs.sql`, `capture/jobs.py`, `JobWorker`); package builds stay in the request until they need it.
 3. [ ] Relay consumer, once the web app or the generation module subscribes.
 4. [ ] Separate database roles: migrator vs. runtime role with no DDL rights on `identity_private`.

@@ -36,13 +36,14 @@
 | P3 | Package dict contains no `raw`, `frames`, `template`, `liveness`, `verification` keys at any depth | Pass |
 | P4 | `real_creator` with `FICTIONAL_ONLY` | Rejected |
 | P5 | Fewer than three references | Rejected by schema |
-| J1 | Stage retried after crash | No duplicate frames, versions or events |
+| J1 | Stage retried after crash | No duplicate frames, versions or events (`test_jobs.py`: crash before commit, lease expiry, reaping, idempotent enqueue, retry then permanent failure) |
 | R1 | Purge job after review window | Raw frames gone, package intact |
 | A1 | MediaPipe result with known transform matrix | Yaw/pitch/roll recovered; positive yaw = nose to image right |
 | A2 | Landmarks partly outside the frame | Framing score drops below threshold |
 | V1 | Clip covering only one side, then a retake of the other side | `needs_retake` with the right angles, then `ready_for_review`; earlier angles kept |
 | V2 | Analyzer crashes mid-clip | Session back to its previous state, nothing written to C3 |
-| V3 | Upload after analysis | Uploaded clip deleted; at most one stored frame per angle |
+| V3 | Upload after analysis | Uploaded clip deleted when its job ends; at most one stored frame per angle |
+| J2 | Upload through the API with the Postgres queue | `202` with `analyzing`; the worker finishes; the report shows the job and the upload is gone |
 | W1 | `creator.withdrawn` | Raw frames and provider/listing bindings removed |
 | API1 | Missing or wrong `X-Internal-Token` | 401 |
 

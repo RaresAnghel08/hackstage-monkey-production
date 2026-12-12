@@ -68,7 +68,7 @@ def create_dev_app(service: CaptureService) -> FastAPI:
     def create(body: CreateSession) -> dict[str, Any]:
         return create_session_from_body(service, body)
 
-    @app.post("/api/sessions/{session_id}/frames")
+    @app.post("/api/sessions/{session_id}/frames", status_code=202)
     def frames(
         session_id: str,
         files: Annotated[list[UploadFile], File()],

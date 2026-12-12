@@ -213,7 +213,21 @@ $("btn-upload").onclick = () => {
 async function upload(files, mirrored) {
   status("st-capture", "Se analizează…");
   const fd = new FormData(); files.forEach(f => fd.append("files", f)); fd.append("mirrored", mirrored ? "true" : "false");
-  try { renderReport(await api(`/sessions/${st.session}/frames`, { method: "POST", body: fd })); }
+  try {
+    let rep = await api(`/sessions/${st.session}/frames`, { method: "POST", body: fd });
+    // With the Postgres job queue the upload only queues the analysis: poll until it ends.
+    const t0 = performance.now();
+    while (rep.state === "analyzing") {
+      const a = rep.analysis;
+      status("st-capture", `Se analizează… (${((performance.now() - t0) / 1000).toFixed(0)} s` +
+        (a && a.attempts > 1 ? `, încercarea ${a.attempts} din ${a.max_attempts}` : "") + ")");
+      await new Promise(r => setTimeout(r, 1000));
+      rep = await api(`/sessions/${st.session}/report`);
+    }
+    renderReport(rep);
+    const a = rep.analysis;
+    if (a && a.state === "failed") status("st-capture", `Analiza a eșuat (${a.error}). Încarcă din nou.`, true);
+  }
   catch (e) { status("st-capture", e.message, true); }
 }
 

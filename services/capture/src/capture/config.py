@@ -26,6 +26,7 @@ class Settings:
     dev_ui: bool = False
     database_url: str | None = None  # unset: in-memory repositories, data dies with the process
     purge_interval_s: float = 300.0  # 0 turns the background purge off
+    worker_poll_s: float = 1.0  # how often the job worker looks for queued jobs
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -39,4 +40,5 @@ class Settings:
             dev_ui=_flag("CAPTURE_DEV_UI", False),
             database_url=os.environ.get("CAPTURE_DATABASE_URL") or None,
             purge_interval_s=float(os.environ.get("CAPTURE_PURGE_INTERVAL_S", "300")),
+            worker_poll_s=float(os.environ.get("CAPTURE_WORKER_POLL_S", "1")),
         )
