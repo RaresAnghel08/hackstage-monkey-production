@@ -29,6 +29,23 @@ Real generation through Higgsfield Soul 2:
 $env:HF_KEY = "<KEY_ID:KEY_SECRET>"; pwsh -File scripts\self-test.ps1 -Provider higgsfield-soul2
 ```
 
+## Scan with your phone
+
+The phone camera is usually better than a laptop webcam, and turning your head in front of a handheld phone is easier. Start with `-Phone`:
+
+```powershell
+pwsh -File scripts\self-test.ps1 -Phone
+```
+
+1. Phone and computer on the **same Wi-Fi**. The first time, Windows asks whether Python may use the network: allow **private networks**. If the Wi-Fi is set to *Public* in Windows, switch it to *Private*.
+2. On the computer, open http://localhost:8100/dev/, accept the consent and start the session.
+3. In **Filmare**, click **📱 Scanează cu telefonul** and scan the QR code with the phone camera.
+4. The phone warns that the connection is not private, because the certificate was made on your computer a moment ago. Tap *Advanced* → *Proceed* (Chrome) or *Show details* → *visit this website* (Safari). To be sure it is your computer, compare the SHA-256 fingerprint shown under the QR code with the certificate details on the phone.
+5. On the phone, either record the guided 16 s clip (*Mă filmez singur* uses the front camera; *Mă filmează altcineva* uses the better rear camera with someone else holding it), or use the phone's camera app. Results appear on the phone and on the computer; redo only the red angles.
+6. Continue on the computer: package, preview, generation, erase.
+
+The link is valid for 15 minutes and for this session only; a new link or **Șterge tot** revokes it. The phone listener serves only that page and its upload, never the dev UI, packages or references, and logs no URLs. If the QR shows a wrong address (VPN, virtual network adapters), set `$env:CAPTURE_DEV_PHONE_HOST = "192.168.x.y"` before starting.
+
 ## In the page
 
 1. **Acord:** read the statement, keep or change the pseudonym, tick, start. Consent expires in 24 h.

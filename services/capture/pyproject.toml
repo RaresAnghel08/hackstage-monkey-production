@@ -14,6 +14,8 @@ dependencies = [
     "uvicorn>=0.32",
     "psycopg[binary]>=3.2",
     "psycopg-pool>=3.2",
+    "segno>=1.6",  # QR codes for phone pairing (ADR capture-0007)
+    "cryptography>=43",  # self-signed certificate for the phone listener
     "boto3>=1.35",
 ]
 
@@ -29,7 +31,7 @@ build-backend = "setuptools.build_meta"
 where = ["src"]
 
 [tool.setuptools.package-data]
-capture = ["devui.html", "migrations/*.sql"]
+capture = ["devui.html", "phone.html", "migrations/*.sql"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

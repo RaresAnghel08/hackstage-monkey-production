@@ -23,6 +23,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | — | `api.py`, `app.py` | Internal FastAPI routes (architecture.md §7.3) behind `X-Internal-Token`. |
 | — | `cli.py`, `model.py` | Local runs and model download. |
 | — | `devui.py`, `devui.html` | Localhost-only self-test page (`CAPTURE_DEV_UI=true`): consent, webcam capture, retakes, preview, generation, erase. See [self-test.md](../../docs/capture/self-test.md). |
+| — | `phone.py`, `phone.html` | Self-test only (`CAPTURE_DEV_PHONE=true`): a QR pairing link per session and an HTTPS listener on the LAN, so a phone records and uploads into that session (ADR capture-0007). |
 | — | `consent.py` | Recorded, scoped, expiring consent for the Hackstage juror scan; withdrawal or expiry erases the asset (ADR capture-0004). |
 
 Only the best frame per angle is kept in C3. The upload lives in C3 only while its job runs: it is deleted when the job succeeds or fails for good, and the purge removes it with the session.
@@ -55,7 +56,7 @@ Start the internal API (the web app proxies to it):
 $env:CAPTURE_INTERNAL_TOKEN = "<at least 16 random characters>"; .venv\Scripts\uvicorn capture.app:create_default_app --factory --port 8100
 ```
 
-Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)), `CAPTURE_DATABASE_URL` (unset: in-memory), `CAPTURE_PURGE_INTERVAL_S` (default 300; 0 turns the background purge off), `CAPTURE_STORAGE` (`local` or `s3`, default `local`), `CAPTURE_WORKER_POLL_S` (default 1; how often the job worker looks for queued analysis).
+Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)), `CAPTURE_DATABASE_URL` (unset: in-memory), `CAPTURE_PURGE_INTERVAL_S` (default 300; 0 turns the background purge off), `CAPTURE_STORAGE` (`local` or `s3`, default `local`), `CAPTURE_WORKER_POLL_S` (default 1; how often the job worker looks for queued analysis), `CAPTURE_DEV_PHONE` (default `false`; with `CAPTURE_DEV_UI`, phone scanning over the LAN), `CAPTURE_DEV_PHONE_HOST` (default: detected LAN address), `CAPTURE_DEV_PHONE_PORT` (default 8443).
 
 ### Object storage
 

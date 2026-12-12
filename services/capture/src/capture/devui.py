@@ -1,5 +1,8 @@
 """Local self-test UI (CAPTURE_DEV_UI=true): consent, webcam capture, retakes, preview, drafts.
 
+With CAPTURE_DEV_PHONE=true it also hands out pairing QR codes for capture.phone; the phone
+talks to that separate listener, never to this app.
+
 For the capture owner's own testing before the demo. It skips the internal token, so it
 refuses anything that is not a same-origin request to localhost:
 - the client must be a loopback address and the Host header must name localhost, which
@@ -10,7 +13,7 @@ refuses anything that is not a same-origin request to localhost:
 
 import os
 from importlib import resources
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
@@ -25,11 +28,14 @@ from capture.api import (
 from capture.domain import Angle
 from capture.service import CaptureService
 
+if TYPE_CHECKING:
+    from capture.phone import PhoneServer
+
 LOOPBACK = {"127.0.0.1", "::1", "testclient"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 
 
-def create_dev_app(service: CaptureService) -> FastAPI:
+def create_dev_app(service: CaptureService, phone: "PhoneServer | None" = None) -> FastAPI:
     app = FastAPI(title="capture dev UI", docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(app)
 
@@ -58,6 +64,7 @@ def create_dev_app(service: CaptureService) -> FastAPI:
             "demo_consent_mode": service.demo_consent_mode,
             "fictional_only": service.fictional_only,
             "generation_url": os.environ.get("GENERATION_URL", "http://localhost:8200"),
+            "phone": phone is not None,
         }
 
     @app.get("/api/consent-statement")
@@ -75,6 +82,23 @@ def create_dev_app(service: CaptureService) -> FastAPI:
         mirrored: Annotated[bool, Form()] = False,
     ) -> dict[str, Any]:
         return analyze_uploads(service, session_id, files, mirrored)
+
+    @app.post("/api/sessions/{session_id}/phone-link")
+    def phone_link(session_id: str) -> dict[str, Any]:
+        """A QR code the phone scans to capture into this session (ADR capture-0007)."""
+        if phone is None:
+            return JSONResponse(  # type: ignore[return-value]
+                status_code=404,
+                content={"detail": "pornește cu CAPTURE_DEV_PHONE=true (self-test.ps1 -Phone)"},
+            )
+        import segno
+
+        service.sessions.get(session_id)  # 404 for an unknown session
+        token, expires = phone.links.create(session_id, service.now())
+        url = phone.link_url(token)
+        qr = segno.make(url, error="m").svg_inline(scale=5, dark="#000", light="#fff")
+        return {"url": url, "qr_svg": qr, "expires_at": expires.isoformat(),
+                "certificate_sha256": phone.fingerprint}
 
     @app.get("/api/sessions/{session_id}/report")
     def report(session_id: str) -> dict[str, Any]:
@@ -96,6 +120,10 @@ def create_dev_app(service: CaptureService) -> FastAPI:
 
     @app.post("/api/assets/{asset_id}/withdraw")
     def withdraw(asset_id: str) -> dict[str, Any]:
-        return {"asset_id": asset_id, "erased_sessions": service.withdraw_consent(asset_id)}
+        erased = service.withdraw_consent(asset_id)
+        if phone is not None:
+            for session_id in erased:
+                phone.links.revoke_session(session_id)
+        return {"asset_id": asset_id, "erased_sessions": erased}
 
     return app

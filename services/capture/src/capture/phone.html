@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>Statueto · scanare cu telefonul</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#2a2f3a; --text:#e8eaf0; --muted:#9aa3b2; --ok:#3fb68b; --bad:#e2655b; --accent:#6c8cff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width: 560px; margin: 0 auto; padding: 16px 14px 48px; }
+  h1 { font-size: 19px; margin: 0 0 2px; }
+  .sub, .muted { color: var(--muted); font-size: 14px; }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 14px 0; }
+  h2 { font-size: 16px; margin: 0 0 8px; }
+  button, .filebtn { display:block; width:100%; padding: 13px 14px; border-radius: 10px; border: 1px solid var(--line); background: #222734; color: var(--text); font: inherit; text-align:center; margin: 10px 0 0; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #0b0d12; font-weight: 600; }
+  button:disabled { opacity: .5; }
+  .filebtn input { display:none; }
+  .camera { position: relative; width: 100%; aspect-ratio: 3/4; background:#000; border-radius: 12px; overflow:hidden; }
+  .camera video { width:100%; height:100%; object-fit: cover; }
+  .camera video.mirror { transform: scaleX(-1); }
+  .cue { position:absolute; left:0; right:0; bottom:0; padding:14px; background:rgba(0,0,0,.65); font-size:20px; font-weight:600; text-align:center; }
+  .angles { display:grid; gap: 8px; margin-top: 4px; }
+  .angle { border:1px solid var(--line); border-radius: 10px; padding: 10px; font-size: 14px; }
+  .angle.ok { border-color: var(--ok); } .angle.bad { border-color: var(--bad); }
+  .angle b { display:block; }
+  .status { color: var(--muted); font-size: 14px; margin-top: 10px; min-height: 1.4em; }
+  .status.err { color: var(--bad); } .status.ok { color: var(--ok); font-weight: 600; }
+  .seg { display:flex; gap:8px; } .seg button { margin-top: 8px; }
+  .seg button.on { border-color: var(--accent); color: var(--accent); }
+  label.check { display:flex; gap:8px; align-items:center; margin-top: 10px; font-size: 14px; color: var(--muted); }
+  progress { width: 100%; margin-top: 8px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Scanare cu telefonul</h1>
+  <p class="sub" id="who">Se încarcă…</p>
+
+  <section>
+    <p class="muted" style="margin:0">Lumină din față, nimic luminos în spate, expresie neutră. Întoarce capul <b>încet</b> până la profil complet, în ambele părți. Pachetul și generarea continuă pe calculator.</p>
+  </section>
+
+  <section id="live" class="hidden">
+    <h2>Filmare ghidată (16 s)</h2>
+    <div class="seg">
+      <button id="cam-user" class="on">Mă filmez singur</button>
+      <button id="cam-env">Mă filmează altcineva</button>
+    </div>
+    <div class="camera" style="margin-top:10px"><video id="video" autoplay playsinline muted class="mirror"></video><div class="cue" id="cue">Pornește camera</div></div>
+    <button id="btn-cam">Pornește camera</button>
+    <button class="primary" id="btn-rec" disabled>Înregistrează</button>
+  </section>
+
+  <section>
+    <h2 id="native-title">Cu aplicația camerei</h2>
+    <p class="muted" id="native-why" style="margin:0"></p>
+    <label class="filebtn">Filmează un clip<input type="file" id="f-record" accept="video/*" capture="user"></label>
+    <label class="filebtn">Alege clip sau 5 poze din galerie<input type="file" id="f-pick" accept="video/*,image/*" multiple></label>
+    <label class="check"><input type="checkbox" id="mirrored"> Clipul este în oglindă (stânga și dreapta inversate)</label>
+  </section>
+
+  <section>
+    <h2>Rezultat</h2>
+    <progress id="progress" class="hidden" max="1" value="0"></progress>
+    <div class="angles" id="angles"></div>
+    <div class="muted" id="sweep" style="margin-top:8px"></div>
+    <div class="status" id="status"></div>
+  </section>
+</main>
+
+<script>
+const ANGLE_RO = { front: "Față", three_quarter_left: "¾ stânga", three_quarter_right: "¾ dreapta", profile_left: "Profil stânga", profile_right: "Profil dreapta" };
+const REASON_RO = {
+  no_face: "Nu ți-am văzut fața", angle_not_captured: "Unghiul lipsește: întoarce capul mai mult",
+  too_blurry: "Neclar: întoarce mai încet", too_dark: "Prea întuneric", too_bright: "Prea luminos",
+  uneven_lighting: "Lumină inegală: stai cu fața spre lumină", face_too_small: "Apropie telefonul",
+  face_occluded: "Ține toată fața în cadru", not_neutral: "Păstrează o expresie neutră",
+};
+const CUES = [[0, "Privește drept în cameră"], [3, "Întoarce încet capul spre STÂNGA ta…"], [5.5, "…și mai mult, până la profil"], [7.5, "Revino încet la centru"],
+              [9, "Întoarce încet capul spre DREAPTA ta…"], [11.5, "…și mai mult, până la profil"], [13.5, "Revino încet la centru"], [15.5, "Gata"]];
+const BASE = location.pathname.replace(/\/$/, "");
+const $ = (id) => document.getElementById(id);
+const st = { stream: null, facing: "user", busy: false };
+
+function status(msg, cls = "") { const el = $("status"); el.textContent = msg; el.className = "status " + cls; }
+
+async function api(path, opts = {}) {
+  const r = await fetch(BASE + "/api" + path, { ...opts, headers: { "X-Phone-UI": "1", ...(opts.headers || {}) } });
+  const body = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
+  if (!r.ok) throw new Error(body.detail || body || r.statusText);
+  return body;
+}
+
+function render(rep) {
+  $("angles").innerHTML = rep.angles.map(a => {
+    const ok = a.status === "accepted";
+    const why = ok ? "acceptat" : (REASON_RO[a.reason] || a.reason || "încă nefilmat");
+    return `<div class="angle ${ok ? "ok" : (a.status === "retake" ? "bad" : "")}"><b>${ok ? "✓ " : ""}${ANGLE_RO[a.angle]}</b>${why}</div>`;
+  }).join("");
+  const sw = rep.sweep;
+  $("sweep").textContent = !sw ? "" : sw.frames_with_face === 0
+    ? `Fața nu a fost detectată în niciun cadru din ${sw.frames}.`
+    : `Fața detectată în ${sw.frames_with_face} din ${sw.frames} cadre · rotire maximă: stânga ${Math.max(0, sw.max_yaw_left)}°, dreapta ${Math.max(0, -sw.max_yaw_right)}° (profil = minim 60°)`;
+  if (rep.complete) status("Gata, toate unghiurile sunt acceptate. Continuă pe calculator: „Construiește pachetul”.", "ok");
+  else if (rep.state === "packaged") status("Pachetul e deja construit pe calculator.", "ok");
+  else if (rep.attempts > 0) status("Refilmează: unghiurile verzi rămân, întoarce-te doar spre cele roșii.");
+}
+
+function send(files, mirrored) {
+  if (st.busy) return;
+  st.busy = true;
+  const fd = new FormData(); files.forEach(f => fd.append("files", f)); fd.append("mirrored", mirrored ? "true" : "false");
+  const bar = $("progress"); bar.classList.remove("hidden"); bar.value = 0;
+  status("Se trimite la calculator…");
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", BASE + "/api/frames");
+    xhr.setRequestHeader("X-Phone-UI", "1");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) { bar.value = e.loaded / e.total; if (e.loaded === e.total) status("Se analizează pe calculator…"); } };
+    xhr.onload = async () => {
+      bar.classList.add("hidden");
+      let body; try { body = JSON.parse(xhr.responseText); } catch { body = { detail: xhr.statusText }; }
+      if (xhr.status >= 400) { status(body.detail || "Eroare la trimitere", "err"); st.busy = false; return resolve(); }
+      let rep = body;
+      while (rep.state === "analyzing") { await new Promise(r => setTimeout(r, 1000)); rep = await api("/report"); }
+      render(rep);
+      if (rep.analysis && rep.analysis.state === "failed") status(`Analiza a eșuat (${rep.analysis.error}). Trimite din nou.`, "err");
+      st.busy = false; resolve();
+    };
+    xhr.onerror = () => { bar.classList.add("hidden"); status("Conexiunea cu calculatorul s-a întrerupt. Sunteți pe același Wi-Fi?", "err"); st.busy = false; resolve(); };
+    xhr.send(fd);
+  });
+}
+
+async function startCamera() {
+  st.stream?.getTracks().forEach(t => t.stop());
+  try {
+    st.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: st.facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+    $("video").srcObject = st.stream;
+    $("video").classList.toggle("mirror", st.facing === "user");  // preview only; the recording is not mirrored
+    $("btn-rec").disabled = false; $("cue").textContent = "Gata de înregistrare";
+  } catch (e) { status("Camera nu a pornit: " + e.message + ". Folosește aplicația camerei de mai jos.", "err"); }
+}
+
+function setFacing(f) {
+  st.facing = f; $("cam-user").classList.toggle("on", f === "user"); $("cam-env").classList.toggle("on", f === "environment");
+  $("f-record").setAttribute("capture", f);
+  if (st.stream) startCamera();
+}
+
+async function record() {
+  const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(st.stream, type ? { mimeType: type, videoBitsPerSecond: 6_000_000 } : undefined);
+  const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise(res => rec.onstop = res);
+  let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch {}
+  $("btn-rec").disabled = true; rec.start(250);
+  const t0 = performance.now();
+  let shown = null;
+  const tick = setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    const cue = CUES.filter(([at]) => t >= at).pop();
+    if (shown !== null && cue !== shown) navigator.vibrate?.(60);  // a buzz at each new cue
+    shown = cue;
+    $("cue").textContent = `${cue[1]}  (${Math.max(0, 16 - t).toFixed(0)} s)`;
+  }, 100);
+  await new Promise(r => setTimeout(r, 16000));
+  rec.stop(); await done; clearInterval(tick); lock?.release?.();
+  const ext = (rec.mimeType || "").includes("mp4") ? "mp4" : "webm";
+  await send([new File(chunks, `capture.${ext}`, { type: rec.mimeType || "video/webm" })], false);
+  $("btn-rec").disabled = false; $("cue").textContent = "Gata de înregistrare";
+}
+
+function onFiles(input) {
+  const files = [...input.files]; input.value = "";
+  if (files.length) send(files, $("mirrored").checked);
+}
+
+async function init() {
+  const live = window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.MediaRecorder;
+  if (live) {
+    $("live").classList.remove("hidden");
+    $("native-title").textContent = "Sau cu aplicația camerei";
+  } else {
+    $("native-why").textContent = "Browserul nu permite camera live aici; aplicația camerei funcționează la fel, doar fără indicații pe ecran: privește drept, apoi stânga până la profil, centru, dreapta până la profil, centru, încet (cam 16 s).";
+  }
+  $("btn-cam").onclick = startCamera;
+  $("btn-rec").onclick = record;
+  $("cam-user").onclick = () => setFacing("user");
+  $("cam-env").onclick = () => setFacing("environment");
+  $("f-record").onchange = (e) => onFiles(e.target);
+  $("f-pick").onchange = (e) => onFiles(e.target);
+  try {
+    const rep = await api("/report");
+    $("who").textContent = rep.subject_label
+      ? `Acord pentru „${rep.subject_label}”, expiră ${new Date(rep.consent_expires_at).toLocaleString("ro-RO")}.`
+      : "Sesiune de test.";
+    render(rep);
+  } catch (e) { $("who").textContent = e.message; status(e.message, "err"); }
+}
+init();
+</script>
+</body>
+</html>

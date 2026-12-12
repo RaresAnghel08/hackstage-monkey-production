@@ -36,6 +36,9 @@
   .status { color: var(--muted); font-size: 13px; margin-top: 8px; min-height: 1.5em; }
   .status.err { color: var(--bad); }
   .muted { color: var(--muted); font-size: 13px; }
+  .phone { display:flex; gap:16px; align-items:flex-start; flex-wrap:wrap; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .phone .qr { background:#fff; border-radius:10px; padding:8px; line-height:0; }
+  .phone code { word-break: break-all; font-size: 12px; }
   .pill { display:inline-block; padding:2px 8px; border-radius:99px; border:1px solid var(--line); font-size:12px; color:var(--muted); }
 </style>
 </head>
@@ -68,6 +71,21 @@
         <input type="file" id="file" accept="video/*,image/*" multiple>
         <label><input type="checkbox" id="mirrored"> Fișierul încărcat este în oglindă</label>
         <button id="btn-upload">Analizează fișierul</button>
+        <button id="btn-phone" style="display:none">📱 Scanează cu telefonul</button>
+      </div>
+    </div>
+    <div class="phone" id="phone" style="display:none">
+      <div class="qr" id="phone-qr"></div>
+      <div style="flex:1; min-width:220px">
+        <b>Scanează codul cu camera telefonului</b>
+        <ol class="muted" style="padding-left:18px; margin:6px 0">
+          <li>Telefonul trebuie să fie pe același Wi-Fi cu acest calculator.</li>
+          <li>La avertismentul de securitate (certificat creat local): „Avansat” → „Continuă”.</li>
+          <li>Filmează pe telefon; rezultatele apar și aici automat.</li>
+        </ol>
+        <div class="muted">Link valabil până la <span id="phone-exp"></span>, doar pentru această sesiune:</div>
+        <code id="phone-url"></code>
+        <div class="muted" id="phone-fp" style="margin-top:6px"></div>
       </div>
     </div>
     <div class="angles" id="angles"></div>
@@ -174,6 +192,7 @@ $("btn-start").onclick = async () => {
     st.session = s.capture_session_id; st.asset = s.asset_id;
     status("st-consent", `Sesiune ${s.capture_session_id} · acordul expiră ${new Date(s.consent_expires_at).toLocaleString("ro-RO")}`);
     enable("s-capture"); enable("s-erase"); $("btn-start").disabled = true;
+    if (st.cfg.phone) $("btn-phone").style.display = "inline-block";
     renderReport(await api(`/sessions/${st.session}/report`));
   } catch (e) { status("st-consent", e.message, true); }
 };
@@ -202,6 +221,28 @@ $("btn-rec").onclick = async () => {
   const ext = (rec.mimeType || "").includes("mp4") ? "mp4" : "webm";
   await upload([new File(chunks, `capture.${ext}`, { type: rec.mimeType || "video/webm" })], false);
   $("btn-rec").disabled = false;
+};
+
+let phonePoll = null;
+$("btn-phone").onclick = async () => {
+  try {
+    const l = await api(`/sessions/${st.session}/phone-link`, { method: "POST" });
+    $("phone-qr").innerHTML = l.qr_svg;
+    $("phone-url").textContent = l.url;
+    $("phone-exp").textContent = new Date(l.expires_at).toLocaleTimeString("ro-RO");
+    $("phone-fp").textContent = l.certificate_sha256 ? `Amprenta certificatului (SHA-256): ${l.certificate_sha256}` : "";
+    $("phone").style.display = "flex"; $("btn-phone").textContent = "📱 Link nou pentru telefon";
+    clearInterval(phonePoll);
+    let last = "";
+    phonePoll = setInterval(async () => {
+      try {
+        const rep = await api(`/sessions/${st.session}/report`);
+        const sig = JSON.stringify([rep.state, rep.attempts, rep.analysis && rep.analysis.state]);
+        if (sig !== last) { last = sig; if (rep.state === "analyzing") status("st-capture", "Telefonul a trimis un clip, se analizează…"); else renderReport(rep); }
+        if (rep.complete || rep.state === "packaged" || rep.state === "purged") { clearInterval(phonePoll); $("phone").style.display = "none"; }
+      } catch {}
+    }, 2000);
+  } catch (e) { status("st-capture", e.message, true); }
 };
 
 $("btn-upload").onclick = () => {
@@ -265,6 +306,7 @@ $("btn-erase").onclick = async () => {
     const r = await api(`/assets/${st.asset}/withdraw`, { method: "POST" });
     try { await fetch(`${st.cfg.generation_url}/assets/${st.asset}`, { method: "DELETE", headers: { "X-Dev-UI": "1" } }); } catch {}
     st.stream?.getTracks().forEach(t => t.stop());
+    clearInterval(phonePoll); $("phone").style.display = "none";
     ["s-capture", "s-package", "s-generate"].forEach(id => enable(id, false));
     $("refs").innerHTML = ""; $("drafts").innerHTML = ""; $("turntable").style.display = "none";
     status("st-erase", `Șters: ${r.erased_sessions.length} sesiune(i), pachetul și imaginile locale.`);

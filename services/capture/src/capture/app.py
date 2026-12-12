@@ -87,7 +87,12 @@ def _repositories(settings: Settings) -> dict[str, Any]:
 def create_default_app() -> FastAPI:
     settings = Settings.from_env()
     service = build_service(settings)
-    app = create_app(service, settings.internal_token, settings.dev_ui)
+    phone = None
+    if settings.dev_ui and settings.dev_phone:
+        from capture.phone import PhoneServer
+
+        phone = PhoneServer(service, host=settings.dev_phone_host, port=settings.dev_phone_port)
+    app = create_app(service, settings.internal_token, settings.dev_ui, phone)
     purge = PurgeLoop(service, settings.purge_interval_s) if settings.purge_interval_s > 0 else None
     persistent = settings.database_url is not None
     worker = None if service.jobs.inline else JobWorker(service, settings.worker_poll_s)
@@ -98,9 +103,13 @@ def create_default_app() -> FastAPI:
             purge.start()
         if worker is not None:
             worker.start()
+        if phone is not None:
+            phone.start()
         try:
             yield
         finally:
+            if phone is not None:
+                phone.stop()
             if worker is not None:
                 worker.stop()
             if purge is not None:
