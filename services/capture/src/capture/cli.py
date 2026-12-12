@@ -17,7 +17,7 @@ from typing import cast
 from capture.analyzer import FaceAnalyzer, Mode
 from capture.app import build_service
 from capture.config import Settings
-from capture.model import DEFAULT_MODEL_PATH, fetch_model
+from capture.model import DEFAULT_MODEL_PATH, SEGMENTER_PATH, fetch_model, fetch_segmenter
 from capture.package import Source
 from capture.service import VIDEO_SUFFIXES, PackageBlocked
 from capture.storage import RAW
@@ -54,6 +54,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "fetch-model":
         print(f"saved {fetch_model(args.dest)}")
+        if args.dest == DEFAULT_MODEL_PATH and not SEGMENTER_PATH.is_file():
+            print(f"saved {fetch_segmenter()}")
         return 0
     if args.command == "migrate":
         return _migrate()

@@ -88,11 +88,16 @@ def create_default_app() -> FastAPI:
     settings = Settings.from_env()
     service = build_service(settings)
     phone = None
+    scan3d = None
+    if settings.dev_ui:
+        from capture.scan3d import Scan3DManager
+
+        scan3d = Scan3DManager(service)  # full-head photogrammetry, self-test only (ADR capture-0008)
     if settings.dev_ui and settings.dev_phone:
         from capture.phone import PhoneServer
 
-        phone = PhoneServer(service, host=settings.dev_phone_host, port=settings.dev_phone_port)
-    app = create_app(service, settings.internal_token, settings.dev_ui, phone)
+        phone = PhoneServer(service, host=settings.dev_phone_host, port=settings.dev_phone_port, scan3d=scan3d)
+    app = create_app(service, settings.internal_token, settings.dev_ui, phone, scan3d)
     purge = PurgeLoop(service, settings.purge_interval_s) if settings.purge_interval_s > 0 else None
     persistent = settings.database_url is not None
     worker = None if service.jobs.inline else JobWorker(service, settings.worker_poll_s)

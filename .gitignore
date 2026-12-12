@@ -41,3 +41,6 @@ apps/web/public/mediapipe/
 # Playwright output
 apps/web/test-results/
 apps/web/playwright-report/
+
+# 3D scan tools (COLMAP, OpenMVS), fetched per machine
+services/capture/tools/

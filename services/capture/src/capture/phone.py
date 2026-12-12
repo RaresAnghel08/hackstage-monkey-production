@@ -23,13 +23,16 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from importlib import resources
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 
 from capture.api import analyze_uploads, install_error_handlers
 from capture.service import CaptureService
+
+if TYPE_CHECKING:
+    from capture.scan3d import Scan3DManager
 
 log = logging.getLogger(__name__)
 
@@ -139,7 +142,9 @@ def cert_fingerprint(cert_path: Path) -> str:
     return cert.fingerprint(hashes.SHA256()).hex(":").upper()
 
 
-def create_phone_app(service: CaptureService, links: PhoneLinks) -> FastAPI:
+def create_phone_app(
+    service: CaptureService, links: PhoneLinks, scan3d: "Scan3DManager | None" = None
+) -> FastAPI:
     app = FastAPI(title="capture phone", docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(app)
 
@@ -181,6 +186,24 @@ def create_phone_app(service: CaptureService, links: PhoneLinks) -> FastAPI:
     ) -> dict[str, Any]:
         return _phone_report(analyze_uploads(service, request.state.session_id, files, mirrored))
 
+    @app.post("/p/{token}/api/scan3d", status_code=202)
+    def scan3d_start(
+        token: str,
+        request: Request,
+        files: Annotated[list[UploadFile], File()],
+        mirrored: Annotated[bool, Form()] = False,
+    ) -> dict[str, Any]:
+        """A longer clip for the full-head model (ADR capture-0008); runs on the computer."""
+        if scan3d is None or len(files) != 1:
+            raise HTTPException(status_code=404, detail="3D scan is not available")
+        return scan3d.start(request.state.session_id, files[0].file, files[0].filename or "scan.webm",
+                            mirrored).to_dict()
+
+    @app.get("/p/{token}/api/scan3d")
+    def scan3d_status(token: str, request: Request) -> dict[str, Any]:
+        status = scan3d.status(request.state.session_id) if scan3d is not None else None
+        return status or {"state": "none"}
+
     return app
 
 
@@ -204,13 +227,14 @@ class PhoneServer:
     """Runs the phone app over HTTPS on the local network, in a background thread."""
 
     def __init__(
-        self, service: CaptureService, *, host: str | None = None, port: int = DEFAULT_PORT
+        self, service: CaptureService, *, host: str | None = None, port: int = DEFAULT_PORT,
+        scan3d: "Scan3DManager | None" = None,
     ) -> None:
         self.links = PhoneLinks()
         self.host = host or detect_lan_ip()
         self.port = port
         self.fingerprint: str | None = None
-        self._app = create_phone_app(service, self.links)
+        self._app = create_phone_app(service, self.links, scan3d)
         self._tmp: tempfile.TemporaryDirectory[str] | None = None
         self._server: Any = None
         self._thread: threading.Thread | None = None

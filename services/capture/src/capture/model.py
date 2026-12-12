@@ -1,4 +1,8 @@
-"""Locate and fetch the MediaPipe Face Landmarker model (Apache-2.0, published by Google)."""
+"""Locate and fetch the MediaPipe models (Apache-2.0, published by Google).
+
+- Face Landmarker: pose and landmarks for every capture.
+- Selfie multiclass segmenter: hair / face-skin masks for the 3D scan (ADR capture-0008).
+"""
 
 import urllib.request
 from pathlib import Path
@@ -22,3 +26,14 @@ def fetch_model(dest: Path = DEFAULT_MODEL_PATH, url: str = MODEL_URL) -> Path:
         raise RuntimeError("downloaded model is unexpectedly small")
     tmp.replace(dest)
     return dest
+
+
+SEGMENTER_URL = (
+    "https://storage.googleapis.com/mediapipe-models/image_segmenter/"
+    "selfie_multiclass_256x256/float32/latest/selfie_multiclass_256x256.tflite"
+)
+SEGMENTER_PATH = DEFAULT_MODEL_PATH.parent / "selfie_multiclass_256x256.tflite"
+
+
+def fetch_segmenter(dest: Path = SEGMENTER_PATH) -> Path:
+    return fetch_model(dest, SEGMENTER_URL)

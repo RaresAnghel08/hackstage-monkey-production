@@ -13,9 +13,10 @@ refuses anything that is not a same-origin request to localhost:
 
 import os
 from importlib import resources
+from pathlib import Path
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, Response
 
 from capture.api import (
@@ -30,12 +31,18 @@ from capture.service import CaptureService
 
 if TYPE_CHECKING:
     from capture.phone import PhoneServer
+    from capture.scan3d import Scan3DManager
+
+# three.js for the 3D viewer, served from the web app's install (no CDN): read-only library code.
+THREE_DIR = Path(__file__).resolve().parents[4] / "apps" / "web" / "node_modules" / "three"
 
 LOOPBACK = {"127.0.0.1", "::1", "testclient"}
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "[::1]", "testserver"}
 
 
-def create_dev_app(service: CaptureService, phone: "PhoneServer | None" = None) -> FastAPI:
+def create_dev_app(
+    service: CaptureService, phone: "PhoneServer | None" = None, scan3d: "Scan3DManager | None" = None
+) -> FastAPI:
     app = FastAPI(title="capture dev UI", docs_url=None, redoc_url=None, openapi_url=None)
     install_error_handlers(app)
 
@@ -49,7 +56,7 @@ def create_dev_app(service: CaptureService, phone: "PhoneServer | None" = None) 
         path = request.scope.get("path", "")
         root = request.scope.get("root_path", "")
         relative = path[len(root):] if root and path.startswith(root) else path
-        is_page = request.method == "GET" and relative in {"", "/"}
+        is_page = request.method == "GET" and (relative in {"", "/"} or relative.startswith("/vendor/three/"))
         if not is_page and request.headers.get("x-dev-ui") != "1":
             return JSONResponse(status_code=403, content={"detail": "missing X-Dev-UI header"})
         return await call_next(request)
@@ -118,9 +125,46 @@ def create_dev_app(service: CaptureService, phone: "PhoneServer | None" = None) 
         return Response(service.reference_png(asset_id, version, angle), media_type="image/png",
                         headers={"Cache-Control": "no-store"})
 
+    @app.get("/vendor/three/{path:path}")
+    def three(path: str) -> Response:
+        base = THREE_DIR.resolve()
+        target = (base / path).resolve()
+        if not target.is_relative_to(base) or target.suffix != ".js" or not target.is_file():
+            raise HTTPException(status_code=404, detail="not found")
+        return Response(target.read_bytes(), media_type="text/javascript")
+
+    @app.get("/api/scan3d/available")
+    def scan3d_available() -> dict[str, Any]:
+        reason = scan3d.missing() if scan3d is not None else "disabled"
+        return {"available": reason is None, "reason": reason}
+
+    @app.post("/api/sessions/{session_id}/scan3d", status_code=202)
+    def scan3d_start(
+        session_id: str,
+        files: Annotated[list[UploadFile], File()],
+        mirrored: Annotated[bool, Form()] = False,
+    ) -> dict[str, Any]:
+        if scan3d is None or len(files) != 1:
+            raise HTTPException(status_code=404, detail="3D scan is not available")
+        return scan3d.start(session_id, files[0].file, files[0].filename or "scan.webm", mirrored).to_dict()
+
+    @app.get("/api/sessions/{session_id}/scan3d")
+    def scan3d_status(session_id: str) -> dict[str, Any]:
+        status = scan3d.status(session_id) if scan3d is not None else None
+        return status or {"state": "none"}
+
+    @app.get("/api/sessions/{session_id}/scan3d/model.glb")
+    def scan3d_model(session_id: str) -> Response:
+        if scan3d is None:
+            raise HTTPException(status_code=404, detail="not found")
+        return Response(scan3d.model(session_id), media_type="model/gltf-binary",
+                        headers={"Cache-Control": "no-store"})
+
     @app.post("/api/assets/{asset_id}/withdraw")
     def withdraw(asset_id: str) -> dict[str, Any]:
         erased = service.withdraw_consent(asset_id)
+        if scan3d is not None:
+            scan3d.forget(erased)
         if phone is not None:
             for session_id in erased:
                 phone.links.revoke_session(session_id)

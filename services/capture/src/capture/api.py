@@ -31,6 +31,7 @@ from capture.storage import StorageError
 
 if TYPE_CHECKING:
     from capture.phone import PhoneServer
+    from capture.scan3d import Scan3DManager
 
 MAX_PHOTOS = 12
 MAX_PHOTO_BYTES = 25 * 1024 * 1024
@@ -69,6 +70,9 @@ def install_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AnalysisFailed, _error(422))
     app.add_exception_handler(IngestError, _error(422))
     app.add_exception_handler(NormalizationError, _error(422))
+    from capture.scan3d import ScanError
+
+    app.add_exception_handler(ScanError, _error(422))
     app.add_exception_handler(StorageError, _error(413))
     app.add_exception_handler(PackageIntegrityError, _error(500))
 
@@ -150,6 +154,7 @@ def create_app(
     internal_token: str,
     dev_ui: bool = False,
     phone: "PhoneServer | None" = None,
+    scan3d: "Scan3DManager | None" = None,
 ) -> FastAPI:
     if len(internal_token) < 16:
         raise ValueError("CAPTURE_INTERNAL_TOKEN must be set (at least 16 characters)")
@@ -217,7 +222,7 @@ def create_app(
     if dev_ui:
         from capture.devui import create_dev_app
 
-        app.mount("/dev", create_dev_app(service, phone))
+        app.mount("/dev", create_dev_app(service, phone, scan3d))
 
     return app
 

@@ -63,6 +63,16 @@
     <label class="check"><input type="checkbox" id="mirrored"> Clipul este în oglindă (stânga și dreapta inversate)</label>
   </section>
 
+  <section id="scan3d" class="hidden">
+    <h2>Scanare 3D a capului (cu urechi)</h2>
+    <p class="muted" style="margin:0">30 s, mai lent decât filmarea de mai sus. Laptopul face modelul 3D (câteva minute), nimic nu pleacă din rețeaua ta.
+      <b>Cel mai bine:</b> stai nemișcat și altcineva merge încet cu telefonul în jurul capului tău („Mă filmează altcineva”).</p>
+    <button class="primary" id="btn-rec3d" disabled>Scanare 3D (30 s)</button>
+    <label class="filebtn">Sau trimite un clip de 20–40 s<input type="file" id="f-scan3d" accept="video/*"></label>
+    <progress id="progress3d" class="hidden" max="1" value="0"></progress>
+    <div class="status" id="status3d"></div>
+  </section>
+
   <section>
     <h2>Rezultat</h2>
     <progress id="progress" class="hidden" max="1" value="0"></progress>
@@ -82,6 +92,14 @@ const REASON_RO = {
 };
 const CUES = [[0, "Privește drept în cameră"], [3, "Întoarce încet capul spre STÂNGA ta…"], [5.5, "…și mai mult, până la profil"], [7.5, "Revino încet la centru"],
               [9, "Întoarce încet capul spre DREAPTA ta…"], [11.5, "…și mai mult, până la profil"], [13.5, "Revino încet la centru"], [15.5, "Gata"]];
+const CUES_SELF_3D = [[0, "Privește drept în cameră, telefonul la nivelul ochilor"], [3, "Întoarce FOARTE încet capul spre STÂNGA ta…"], [6, "…până vezi peretele lateral (urechea spre telefon)"],
+  [10, "Revino încet la centru"], [13, "Acum FOARTE încet spre DREAPTA ta…"], [16, "…până la profil complet"], [20, "Revino încet la centru"],
+  [23, "Ridică puțin bărbia, apoi coboar-o"], [27, "Privește drept"], [29.5, "Gata"]];
+const CUES_HELPER_3D = [[0, "Persoana stă nemișcată, privind înainte"], [2, "Mergi ÎNCET în jurul capului, spre stânga persoanei…"], [10, "…până se vede urechea și ceafa din lateral"],
+  [14, "Întoarce-te încet prin față…"], [18, "…și continuă spre dreapta persoanei, până la ureche"], [24, "Ridică puțin telefonul și revino prin față, privind ușor în jos"], [29.5, "Gata"]];
+const STAGE_RO = { queued: "În așteptare", waiting: "Așteaptă altă scanare", frames: "Aleg cadrele clare", masks: "Decupez capul de fundal",
+  features: "Caut puncte comune", matching: "Potrivesc cadrele", cameras: "Calculez pozițiile camerei", undistort: "Pregătesc imaginile",
+  import: "Import în OpenMVS", dense: "Nor dens de puncte (cel mai lung)", mesh: "Construiesc suprafața", texture: "Aplic textura", done: "Gata" };
 const BASE = location.pathname.replace(/\/$/, "");
 const $ = (id) => document.getElementById(id);
 const st = { stream: null, facing: "user", busy: false };
@@ -142,7 +160,7 @@ async function startCamera() {
     st.stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: st.facing, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
     $("video").srcObject = st.stream;
     $("video").classList.toggle("mirror", st.facing === "user");  // preview only; the recording is not mirrored
-    $("btn-rec").disabled = false; $("cue").textContent = "Gata de înregistrare";
+    $("btn-rec").disabled = false; $("btn-rec3d").disabled = false; $("cue").textContent = "Gata de înregistrare";
   } catch (e) { status("Camera nu a pornit: " + e.message + ". Folosește aplicația camerei de mai jos.", "err"); }
 }
 
@@ -175,6 +193,63 @@ async function record() {
   $("btn-rec").disabled = false; $("cue").textContent = "Gata de înregistrare";
 }
 
+async function record3d() {
+  const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  const rec = new MediaRecorder(st.stream, type ? { mimeType: type, videoBitsPerSecond: 10_000_000 } : undefined);
+  const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  const done = new Promise(res => rec.onstop = res);
+  const cues = st.facing === "user" ? CUES_SELF_3D : CUES_HELPER_3D;
+  let lock = null; try { lock = await navigator.wakeLock?.request("screen"); } catch {}
+  $("btn-rec").disabled = $("btn-rec3d").disabled = true; rec.start(250);
+  const t0 = performance.now(); let shown = null;
+  const tick = setInterval(() => {
+    const t = (performance.now() - t0) / 1000;
+    const cue = cues.filter(([at]) => t >= at).pop();
+    if (shown !== null && cue !== shown) navigator.vibrate?.(60);
+    shown = cue;
+    $("cue").textContent = `${cue[1]}  (${Math.max(0, 30 - t).toFixed(0)} s)`;
+  }, 100);
+  await new Promise(r => setTimeout(r, 30000));
+  rec.stop(); await done; clearInterval(tick); lock?.release?.();
+  const ext = (rec.mimeType || "").includes("mp4") ? "mp4" : "webm";
+  $("cue").textContent = "Gata de înregistrare";
+  await send3d(new File(chunks, `scan3d.${ext}`, { type: rec.mimeType || "video/webm" }), false);
+  $("btn-rec").disabled = $("btn-rec3d").disabled = false;
+}
+
+function status3d(msg, cls = "") { const el = $("status3d"); el.textContent = msg; el.className = "status " + cls; }
+
+function send3d(file, mirrored) {
+  const fd = new FormData(); fd.append("files", file); fd.append("mirrored", mirrored ? "true" : "false");
+  const bar = $("progress3d"); bar.classList.remove("hidden"); bar.value = 0;
+  status3d("Se trimite clipul la calculator…");
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", BASE + "/api/scan3d");
+    xhr.setRequestHeader("X-Phone-UI", "1");
+    xhr.upload.onprogress = (e) => { if (e.lengthComputable) bar.value = e.loaded / e.total; };
+    xhr.onload = async () => {
+      bar.classList.add("hidden");
+      let body; try { body = JSON.parse(xhr.responseText); } catch { body = { detail: xhr.statusText }; }
+      if (xhr.status >= 400) { status3d(body.detail || "Eroare la trimitere", "err"); return resolve(); }
+      await follow3d(); resolve();
+    };
+    xhr.onerror = () => { bar.classList.add("hidden"); status3d("Conexiunea cu calculatorul s-a întrerupt.", "err"); resolve(); };
+    xhr.send(fd);
+  });
+}
+
+async function follow3d() {
+  for (;;) {
+    let s; try { s = await api("/scan3d"); } catch (e) { status3d(e.message, "err"); return; }
+    if (s.state === "done") { status3d(`Modelul 3D e gata (${s.elapsed_s} s, ${s.images_registered}/${s.frames_used} cadre folosite). Îl vezi pe calculator.`, "ok"); return; }
+    if (s.state === "failed") { status3d("Scanarea 3D a eșuat: " + (s.message || "eroare") + " Încearcă din nou, mai încet și cu lumină egală.", "err"); return; }
+    if (s.state === "none") return;
+    status3d(`${STAGE_RO[s.stage] || s.stage}… (${s.elapsed_s} s)`);
+    await new Promise(r => setTimeout(r, 3000));
+  }
+}
+
 function onFiles(input) {
   const files = [...input.files]; input.value = "";
   if (files.length) send(files, $("mirrored").checked);
@@ -184,6 +259,7 @@ async function init() {
   const live = window.isSecureContext && navigator.mediaDevices?.getUserMedia && window.MediaRecorder;
   if (live) {
     $("live").classList.remove("hidden");
+    $("scan3d").classList.remove("hidden");
     $("native-title").textContent = "Sau cu aplicația camerei";
   } else {
     $("native-why").textContent = "Browserul nu permite camera live aici; aplicația camerei funcționează la fel, doar fără indicații pe ecran: privește drept, apoi stânga până la profil, centru, dreapta până la profil, centru, încet (cam 16 s).";
@@ -194,6 +270,9 @@ async function init() {
   $("cam-env").onclick = () => setFacing("environment");
   $("f-record").onchange = (e) => onFiles(e.target);
   $("f-pick").onchange = (e) => onFiles(e.target);
+  $("btn-rec3d").onclick = record3d;
+  $("f-scan3d").onchange = (e) => { const f = e.target.files[0]; e.target.value = ""; if (f) send3d(f, $("mirrored").checked); };
+  follow3d();
   try {
     const rep = await api("/report");
     $("who").textContent = rep.subject_label

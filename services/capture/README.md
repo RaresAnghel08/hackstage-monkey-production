@@ -24,6 +24,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | — | `cli.py`, `model.py` | Local runs and model download. |
 | — | `devui.py`, `devui.html` | Localhost-only self-test page (`CAPTURE_DEV_UI=true`): consent, webcam capture, retakes, preview, generation, erase. See [self-test.md](../../docs/capture/self-test.md). |
 | — | `phone.py`, `phone.html` | Self-test only (`CAPTURE_DEV_PHONE=true`): a QR pairing link per session and an HTTPS listener on the LAN, so a phone records and uploads into that session (ADR capture-0007). |
+| S9 | `scan3d.py` | Full-head 3D scan from a phone clip: sharp frames, head masks (MediaPipe multiclass), COLMAP + OpenMVS on the CPU, textured GLB; self-test only (ADR capture-0008, [scan3d.md](../../docs/capture/scan3d.md)). |
 | — | `consent.py` | Recorded, scoped, expiring consent for the Hackstage juror scan; withdrawal or expiry erases the asset (ADR capture-0004). |
 
 Only the best frame per angle is kept in C3. The upload lives in C3 only while its job runs: it is deleted when the job succeeds or fails for good, and the purge removes it with the session.

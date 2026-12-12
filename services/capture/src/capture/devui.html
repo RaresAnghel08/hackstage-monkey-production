@@ -93,6 +93,17 @@
     <div class="status" id="st-capture"></div>
   </section>
 
+  <section id="s-scan3d" class="off">
+    <h2>2b · Scanare 3D a capului (cu urechi)</h2>
+    <p class="muted">Pe telefon (codul QR de mai sus): „Scanare 3D (30 s)”. Laptopul face modelul cu COLMAP și OpenMVS, local, în câteva minute. Poți trimite și un clip de aici.</p>
+    <div class="muted" id="scan3d-avail"></div>
+    <input type="file" id="file3d" accept="video/*">
+    <button id="btn-scan3d">Pornește scanarea 3D din clip</button>
+    <div class="status" id="st-scan3d"></div>
+    <div id="viewer3d" style="display:none; width:100%; max-width:560px; aspect-ratio:1; border-radius:10px; overflow:hidden; background:#1b1f27; margin-top:10px"></div>
+    <a id="dl3d" class="muted" style="display:none; margin-top:6px" download="head.glb">Descarcă GLB</a>
+  </section>
+
   <section id="s-package" class="off">
     <h2>3 · Pachet și preview privat</h2>
     <button class="primary" id="btn-package">Construiește pachetul</button>
@@ -191,7 +202,8 @@ $("btn-start").onclick = async () => {
     const s = await api("/sessions", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     st.session = s.capture_session_id; st.asset = s.asset_id;
     status("st-consent", `Sesiune ${s.capture_session_id} · acordul expiră ${new Date(s.consent_expires_at).toLocaleString("ro-RO")}`);
-    enable("s-capture"); enable("s-erase"); $("btn-start").disabled = true;
+    enable("s-capture"); enable("s-scan3d"); enable("s-erase"); $("btn-start").disabled = true;
+    follow3d();
     if (st.cfg.phone) $("btn-phone").style.display = "inline-block";
     renderReport(await api(`/sessions/${st.session}/report`));
   } catch (e) { status("st-consent", e.message, true); }
@@ -301,6 +313,41 @@ $("btn-generate").onclick = async () => {
   $("btn-generate").disabled = false;
 };
 
+const STAGE_RO = { queued: "În așteptare", waiting: "Așteaptă altă scanare", frames: "Aleg cadrele clare", masks: "Decupez capul de fundal",
+  features: "Caut puncte comune", matching: "Potrivesc cadrele", cameras: "Calculez pozițiile camerei", undistort: "Pregătesc imaginile",
+  import: "Import în OpenMVS", dense: "Nor dens de puncte (cel mai lung)", mesh: "Construiesc suprafața", texture: "Aplic textura", done: "Gata" };
+let poll3d = null, shown3d = false;
+function follow3d() {
+  clearInterval(poll3d);
+  poll3d = setInterval(async () => {
+    if (!st.session) return;
+    try {
+      const s = await api(`/sessions/${st.session}/scan3d`);
+      if (s.state === "none") return;
+      if (s.state === "failed") { status("st-scan3d", "Scanarea 3D a eșuat: " + (s.message || "eroare"), true); shown3d = false; return; }
+      const stages = (s.stages || []).map(x => `${x.name} ${x.seconds}s`).join(" · ");
+      if (s.state === "done") {
+        status("st-scan3d", `Model gata în ${s.elapsed_s} s · ${s.images_registered}/${s.frames_used} cadre aliniate${stages ? " · " + stages : ""}`);
+        if (!shown3d) {
+          shown3d = true;
+          const blob = await (await fetch(`/dev/api/sessions/${st.session}/scan3d/model.glb`, { headers: { "X-Dev-UI": "1" } })).blob();
+          const url = URL.createObjectURL(blob);
+          $("dl3d").href = url; $("dl3d").style.display = "inline-block";
+          window.showGlb?.(await blob.arrayBuffer(), $("viewer3d"));
+        }
+      } else { shown3d = false; status("st-scan3d", `${STAGE_RO[s.stage] || s.stage}… (${s.elapsed_s} s)`); }
+    } catch {}
+  }, 3000);
+}
+$("btn-scan3d").onclick = async () => {
+  const f = $("file3d").files[0];
+  if (!f) return status("st-scan3d", "Alege un clip de 20–40 s.", true);
+  const fd = new FormData(); fd.append("files", f); fd.append("mirrored", $("mirrored").checked ? "true" : "false");
+  status("st-scan3d", "Se încarcă clipul…");
+  try { await api(`/sessions/${st.session}/scan3d`, { method: "POST", body: fd }); shown3d = false; follow3d(); }
+  catch (e) { status("st-scan3d", e.message, true); }
+};
+
 $("btn-erase").onclick = async () => {
   try {
     const r = await api(`/assets/${st.asset}/withdraw`, { method: "POST" });
@@ -314,6 +361,34 @@ $("btn-erase").onclick = async () => {
 };
 
 init().catch(e => status("st-consent", e.message, true));
+api("/scan3d/available").then(a => { $("scan3d-avail").textContent = a.available ? "COLMAP și OpenMVS găsite pe acest calculator." : "Indisponibil: " + a.reason; }).catch(() => {});
+</script>
+<script type="importmap">
+{ "imports": { "three": "/dev/vendor/three/build/three.module.js", "three/addons/": "/dev/vendor/three/examples/jsm/" } }
+</script>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+// Private preview of the scanned head: drag to rotate, scroll to zoom.
+window.showGlb = (buffer, el) => {
+  el.style.display = "block"; el.innerHTML = "";
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(devicePixelRatio); renderer.setSize(el.clientWidth, el.clientHeight); el.appendChild(renderer.domElement);
+  const scene = new THREE.Scene(); scene.add(new THREE.AmbientLight(0xffffff, 2.5));
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
+  new GLTFLoader().parse(buffer, "", (gltf) => {
+    const obj = gltf.scene;
+    obj.traverse(o => { if (o.isMesh && o.material) { o.material.side = THREE.DoubleSide; } });
+    // COLMAP's world is y-down; flip so the head stands upright, then frame it.
+    obj.rotation.x = Math.PI;
+    const box = new THREE.Box3().setFromObject(obj), size = box.getSize(new THREE.Vector3()).length(), center = box.getCenter(new THREE.Vector3());
+    obj.position.sub(center); scene.add(obj);
+    camera.position.set(0, 0, size * 1.2); controls.update();
+    (function loop() { requestAnimationFrame(loop); controls.update(); renderer.render(scene, camera); })();
+  }, (err) => { el.textContent = "Nu am putut afișa modelul: " + err.message; });
+};
 </script>
 </body>
 </html>
