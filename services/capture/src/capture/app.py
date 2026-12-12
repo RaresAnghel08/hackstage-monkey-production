@@ -24,6 +24,7 @@ def build_service(settings: Settings) -> CaptureService:
         storage=LocalStorage(settings.storage_root),
         verifier=FictionalOnlyVerifier(),
         fictional_only=settings.fictional_only,
+        demo_consent_mode=settings.demo_consent_mode,
         target_fps=settings.target_fps,
     )
 

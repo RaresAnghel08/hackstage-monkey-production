@@ -14,7 +14,7 @@ Every agent working here MUST:
 2. **Stay inside its module.** Each module in section 4 has an owner. Change another module only through its public contract (section 7), or ask its owner. Never import another module's internals.
 3. **Keep the invariants in section 2.** They have no exceptions, including for demos, tests or "temporary" code.
 4. **Treat `contracts/` as shared.** A change to a schema there is a breaking change for other teams unless it is additive. Bump the version for anything else (section 7.1).
-5. **Use fictional data only.** No real person's face, name, ID document or voice goes into the repo, fixtures, prompts, logs or screenshots. Hackstage rules restrict real-person likeness generation (soul.md, "Hackstage work split").
+5. **Use fictional data only.** No real person's face, name, ID document or voice goes into the repo, fixtures, prompts, logs or screenshots. Hackstage rules restrict real-person likeness generation (soul.md, "Hackstage work split"). The only runtime exception is a consenting person scanned in `DEMO_CONSENT_MODE` (ADR capture-0004), and that data still never enters the repo.
 6. **Label simulation.** Anything simulated (verification, payment, a provider call) must be visibly marked in the UI and controlled by a flag (section 11).
 7. **Never commit secrets**, provider keys, `.env` files, or raw captures.
 8. **Work on a branch**, never directly on `main`. Branch names: `<owner>/<topic>` or the owner's personal branch (for example `rares1`). Open a PR to merge.
@@ -103,7 +103,7 @@ Use these unless an ADR replaces one.
 | Object storage | **S3-compatible**, separate buckets per data class (section 9) | Signed, expiring, recipient-scoped URLs (I-6). Local disk adapter for dev. |
 | Jobs and events | **Postgres outbox + job table** (no broker for v1) | Enough for demo and alpha volume; transactional with the state change. Revisit at the first sustained backlog. |
 | Signing | **Ed25519** for export manifests and certificates | Small keys, fast verification on the QR page. |
-| IDs | Prefixed ULIDs: `crt_`, `ast_`, `lst_`, `brd_`, `req_`, `drf_`, `apr_`, `lic_`, `exp_`, `cap_` | Sortable, readable in logs, type-safe at a glance. |
+| IDs | Prefixed ULIDs: `crt_`, `ast_`, `lst_`, `brd_`, `req_`, `drf_`, `apr_`, `lic_`, `exp_`, `cap_`, `cns_` | Sortable, readable in logs, type-safe at a glance. |
 | Package managers | `pnpm` workspaces (TS), `uv` (Python) | Reproducible lockfiles. |
 
 ---
@@ -176,6 +176,8 @@ This table is the event catalog until it moves to `contracts/events/` as schemas
 | --- | --- | --- |
 | `capture.session.completed` | capture | web (show preview) |
 | `identity.package.version_created` | capture | marketplace (new version pending opt-in) |
+| `consent.recorded` / `consent.withdrawn` | capture | audit, web |
+| `identity.asset.erased` | capture | generation (delete provider copies), marketplace, licensing |
 | `listing.published` / `listing.paused` | marketplace | licensing, generation |
 | `creator.withdrawn` | marketplace | licensing (expire links, cancel jobs), generation, capture (retention) |
 | `request.created` / `draft.submitted` | licensing | web (creator notification) |
@@ -243,6 +245,7 @@ The approved references in the identity package are the portable source; provide
 | `SIMULATED_VERIFICATION` | `true` | Verification step passes with a visible "Simulated" badge. |
 | `SIMULATED_PAYMENT` | `true` | Ledger entries are created; no money moves. |
 | `FICTIONAL_ONLY` | `true` | Rejects any capture or package with `identity_kind = real_creator`. Required for Hackstage. |
+| `DEMO_CONSENT_MODE` | `false` | Allows a `real_creator` capture only with a recorded, scoped, expiring consent and the organizers' Article 9.2 exception; withdrawal or expiry erases everything (ADR capture-0004). Only for the Hackstage juror scan. |
 | `GENERATION_PROVIDER` | `mock` | `mock` returns fixture media; `higgsfield-soul2` calls the provider. |
 
 Production refuses to start with any `SIMULATED_*` flag enabled.

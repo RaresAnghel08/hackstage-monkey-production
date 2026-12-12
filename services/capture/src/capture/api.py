@@ -5,6 +5,7 @@ X-Internal-Token. Processing is synchronous in v0; the job table replaces that l
 """
 
 import secrets
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -12,6 +13,14 @@ from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from capture.consent import (
+    REQUIRED_SCOPES,
+    STATEMENT_SHA256,
+    STATEMENT_TEXT,
+    STATEMENT_VERSION,
+    ConsentError,
+    record_consent,
+)
 from capture.ingest import IngestError
 from capture.normalize import NormalizationError
 from capture.package import FictionalOnlyViolation, PackageIntegrityError
@@ -23,10 +32,22 @@ MAX_PHOTOS = 12
 MAX_PHOTO_BYTES = 25 * 1024 * 1024
 
 
+class ConsentIn(BaseModel):
+    """What the person accepted on the device (ADR capture-0004)."""
+
+    subject_label: str = Field(max_length=40)
+    statement_version: str
+    accepted: bool
+    scopes: list[str]
+    organizer_exception_ref: str = Field(max_length=200)
+    expires_at: datetime | None = None
+
+
 class CreateSession(BaseModel):
     identity_kind: Literal["real_creator", "fictional", "synthetic"]
     source: Literal["guided_video", "multi_angle_photos", "generated"]
     asset_id: str | None = Field(default=None, pattern=r"^ast_[0-9A-HJKMNP-TV-Z]{26}$")
+    consent: ConsentIn | None = None
 
 
 def create_app(service: CaptureService, internal_token: str) -> FastAPI:
@@ -48,6 +69,7 @@ def create_app(service: CaptureService, internal_token: str) -> FastAPI:
 
     app.add_exception_handler(KeyError, _error(404))
     app.add_exception_handler(FictionalOnlyViolation, _error(403))
+    app.add_exception_handler(ConsentError, _error(403))
     app.add_exception_handler(InvalidTransition, _error(409))
     app.add_exception_handler(PackageBlocked, _error(409))
     app.add_exception_handler(IngestError, _error(422))
@@ -55,10 +77,38 @@ def create_app(service: CaptureService, internal_token: str) -> FastAPI:
     app.add_exception_handler(StorageError, _error(413))
     app.add_exception_handler(PackageIntegrityError, _error(500))
 
+    @app.get("/consent-statement")
+    def consent_statement() -> dict[str, Any]:
+        """The exact text the web app must show before a real-person scan."""
+        return {"version": STATEMENT_VERSION, "sha256": STATEMENT_SHA256,
+                "text": STATEMENT_TEXT, "required_scopes": sorted(REQUIRED_SCOPES)}
+
     @app.post("/capture-sessions", status_code=201)
     def create_session(body: CreateSession) -> dict[str, Any]:
-        s = service.create_session(body.identity_kind, body.source, body.asset_id)
-        return {"capture_session_id": s.id, "asset_id": s.asset_id, "state": str(s.state)}
+        consent = None
+        if body.consent is not None:
+            c = body.consent
+            consent = record_consent(
+                subject_label=c.subject_label, statement_version=c.statement_version,
+                accepted=c.accepted, scopes=set(c.scopes),
+                organizer_exception_ref=c.organizer_exception_ref,
+                now=service.now(), expires_at=c.expires_at,
+            )
+        s = service.create_session(body.identity_kind, body.source, body.asset_id, consent)
+        out: dict[str, Any] = {
+            "capture_session_id": s.id, "asset_id": s.asset_id, "state": str(s.state)
+        }
+        if consent is not None:
+            service.outbox.emit("consent.recorded", {"asset_id": s.asset_id,
+                                "consent_id": consent.consent_id}, service.now())
+            out["consent_id"] = consent.consent_id
+            out["consent_expires_at"] = consent.expires_at.isoformat()
+        return out
+
+    @app.post("/identity-assets/{asset_id}/withdraw-consent")
+    def withdraw(asset_id: str) -> dict[str, Any]:
+        erased = service.withdraw_consent(asset_id)
+        return {"asset_id": asset_id, "erased_sessions": erased}
 
     @app.post("/capture-sessions/{session_id}/frames")
     def upload_frames(

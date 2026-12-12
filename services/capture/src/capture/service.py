@@ -16,6 +16,7 @@ import numpy as np
 from PIL import Image
 
 from capture.analyzer import FaceAnalyzer, Mode
+from capture.consent import ConsentError, ConsentRecord
 from capture.domain import ANGLE_ORDER, Angle, FaceObservation, Frame
 from capture.events import Outbox
 from capture.ids import is_id, new_id
@@ -64,6 +65,7 @@ class CaptureService:
         outbox: Outbox | None = None,
         thresholds: Thresholds = DEFAULT_THRESHOLDS,
         fictional_only: bool = True,
+        demo_consent_mode: bool = False,
         target_fps: float = DEFAULT_TARGET_FPS,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
@@ -75,22 +77,39 @@ class CaptureService:
         self.outbox = outbox or Outbox()
         self._t = thresholds
         self._fictional_only = fictional_only
+        self._demo_consent = demo_consent_mode
         self._fps = target_fps
         self._clock = clock
+
+    def now(self) -> datetime:
+        return self._clock()
 
     # ---- S0: session -----------------------------------------------------------------
 
     def create_session(
-        self, identity_kind: IdentityKind, source: Source, asset_id: str | None = None
+        self,
+        identity_kind: IdentityKind,
+        source: Source,
+        asset_id: str | None = None,
+        consent: ConsentRecord | None = None,
     ) -> CaptureSession:
-        if self._fictional_only and identity_kind == "real_creator":
-            raise FictionalOnlyViolation("FICTIONAL_ONLY is on: real-creator capture is blocked")
+        if identity_kind == "real_creator":
+            if self._demo_consent:
+                if consent is None:
+                    raise ConsentError("a recorded consent is required to scan a real person")
+                consent.check(self._clock())
+            elif self._fictional_only:
+                raise FictionalOnlyViolation(
+                    "FICTIONAL_ONLY is on: real-creator capture is blocked"
+                )
+        elif consent is not None:
+            raise ConsentError("consent records apply only to real-creator sessions")
         if asset_id is not None and not is_id(asset_id, "ast"):
             raise ValueError("asset_id must be an ast_ ULID")
         now = self._clock()
         session = CaptureSession(
             id=new_id("cap"), asset_id=asset_id or new_id("ast"), identity_kind=identity_kind,
-            source=source, created_at=now, updated_at=now,
+            source=source, created_at=now, updated_at=now, consent=consent,
         )
         self.sessions.add(session)
         return session
@@ -130,6 +149,8 @@ class CaptureService:
     def _analyze(
         self, session: CaptureSession, frames: Iterable[Frame], mode: Mode
     ) -> CoverageReport:
+        if session.consent is not None:
+            session.consent.check(self._clock())
         previous = session.state
         now = self._clock()
         session.move(SessionState.ANALYZING, now)
@@ -195,9 +216,14 @@ class CaptureService:
             raise PackageBlocked(f"session is {session.state}, not ready_for_review")
 
         frames = {a: _decode(self.storage.get(s.raw_uri)) for a, s in session.selected.items()}
-        consistency = self._verifier.verify(session.identity_kind, frames)
-        if not consistency.passed:
-            raise PackageBlocked(consistency.reason or "identity consistency check failed")
+        if session.consent is not None:
+            # Demo scan: the consenting person captures themselves live, in front of the
+            # team; there is no biometric match against a verified selfie (ADR capture-0004).
+            session.consent.check(self._clock())
+        else:
+            consistency = self._verifier.verify(session.identity_kind, frames)
+            if not consistency.passed:
+                raise PackageBlocked(consistency.reason or "identity consistency check failed")
 
         refs: list[Reference] = []
         pngs: dict[Angle, bytes] = {}
@@ -218,7 +244,7 @@ class CaptureService:
             store=self.packages, asset_id=session.asset_id, identity_kind=session.identity_kind,
             references=refs, capture_session_id=session.id, source=session.source,
             thresholds_version=session.report.thresholds_version, turntable_uri=turntable_uri,
-            fictional_only=self._fictional_only, now=self._clock(),
+            fictional_only=self._fictional_only and session.consent is None, now=self._clock(),
         )
         if before is None or pkg["version"] > before["version"]:
             self.outbox.emit(
@@ -235,9 +261,16 @@ class CaptureService:
     # ---- S10: retention and withdrawal -----------------------------------------------
 
     def purge(self, now: datetime | None = None) -> list[str]:
-        """Delete C3 data for packaged sessions past retention and abandoned sessions."""
+        """Erase expired consent assets; delete C3 data past retention or when abandoned."""
         now = now or self._clock()
         purged: list[str] = []
+        expired = {
+            s.asset_id for s in self.sessions.all()
+            if s.consent is not None and s.state != SessionState.PURGED
+            and not s.consent.is_active(now)
+        }
+        for asset_id in expired:
+            purged.extend(self.erase_asset(asset_id, "consent_expired", now))
         for s in self.sessions.all():
             if s.state == SessionState.PACKAGED and s.packaged_at and now - s.packaged_at >= RAW_RETENTION:
                 self._purge(s, "retention", now)
@@ -262,6 +295,34 @@ class CaptureService:
         except KeyError:
             pass
         return count
+
+    def withdraw_consent(self, asset_id: str) -> list[str]:
+        """The person withdrew: erase everything about this asset now."""
+        sessions = [s for s in self.sessions.for_asset(asset_id) if s.consent is not None]
+        if not sessions:
+            raise KeyError(f"no consent-based asset {asset_id}")
+        now = self._clock()
+        for s in sessions:
+            if s.consent is not None and s.consent.withdrawn_at is None:
+                s.consent.withdrawn_at = now
+        self.outbox.emit("consent.withdrawn", {"asset_id": asset_id}, now)
+        return self.erase_asset(asset_id, "consent_withdrawn", now)
+
+    def erase_asset(self, asset_id: str, reason: str, now: datetime | None = None) -> list[str]:
+        """Delete raw frames, references, previews, package versions and bindings.
+
+        Emits `identity.asset.erased` so the generation module deletes provider-side copies.
+        """
+        now = now or self._clock()
+        erased: list[str] = []
+        for s in self.sessions.for_asset(asset_id):
+            if s.state != SessionState.PURGED:
+                self._purge(s, reason, now)
+                erased.append(s.id)
+        self.storage.delete_prefix(PACKAGES, asset_id)
+        self.packages.erase_asset(asset_id)
+        self.outbox.emit("identity.asset.erased", {"asset_id": asset_id, "reason": reason}, now)
+        return erased
 
     def _purge(self, s: CaptureSession, reason: str, now: datetime) -> None:
         self.storage.delete_prefix(RAW, s.id)
@@ -292,6 +353,12 @@ def report_to_dict(session: CaptureSession) -> dict[str, Any]:
         "thresholds_version": report.thresholds_version if report else None,
         "angles": angles,
         "package_version": session.package_version,
+        "consent": None if session.consent is None else {
+            "consent_id": session.consent.consent_id,
+            "subject_label": session.consent.subject_label,
+            "expires_at": session.consent.expires_at.isoformat(),
+            "withdrawn": session.consent.withdrawn_at is not None,
+        },
     }
 
 

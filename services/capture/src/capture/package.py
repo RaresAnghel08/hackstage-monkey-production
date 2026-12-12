@@ -131,6 +131,14 @@ class InMemoryPackageStore:
         for key in [k for k in self._handles if k[0] == asset_id]:
             del self._handles[key]
 
+    def erase_asset(self, asset_id: str) -> None:
+        """Erasure (withdrawal or expiry of consent): remove every version and binding.
+
+        Immutability (I-4) forbids editing a version; it does not prevent erasing an asset.
+        """
+        self._versions.pop(asset_id, None)
+        self.unbind_all(asset_id)
+
     def get(self, asset_id: str, version: int) -> dict[str, Any]:
         pkg = self._get_core(asset_id, version)
         pkg["permitted_uses_ref"] = self._listing.get(asset_id)

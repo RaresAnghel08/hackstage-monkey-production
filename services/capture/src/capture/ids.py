@@ -5,7 +5,7 @@ import secrets
 import time
 
 _ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-PREFIXES = {"crt", "ast", "lst", "brd", "req", "drf", "apr", "lic", "exp", "cap"}
+PREFIXES = {"crt", "ast", "lst", "brd", "req", "drf", "apr", "lic", "exp", "cap", "cns"}
 _PATTERN = re.compile(r"^([a-z]{3})_[0-9A-HJKMNP-TV-Z]{26}$")
 
 

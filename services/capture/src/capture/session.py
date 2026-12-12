@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
+from capture.consent import ConsentRecord
 from capture.domain import Angle
 from capture.package import IdentityKind, Source
 from capture.quality import FrameAssessment
@@ -69,6 +70,7 @@ class CaptureSession:
     package_version: int | None = None
     packaged_at: datetime | None = None
     purge_reason: str | None = None
+    consent: ConsentRecord | None = None
 
     def move(self, to: SessionState, now: datetime) -> None:
         if to not in TRANSITIONS[self.state]:

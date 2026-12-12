@@ -19,6 +19,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | — | `storage.py` | Buckets per data class (`raw-captures` C3, `identity-packages` C2), path-traversal safe. |
 | — | `api.py`, `app.py` | Internal FastAPI routes (architecture.md §7.3) behind `X-Internal-Token`. |
 | — | `cli.py`, `model.py` | Local runs and model download. |
+| — | `consent.py` | Recorded, scoped, expiring consent for the Hackstage juror scan; withdrawal or expiry erases the asset (ADR capture-0004). |
 
 Only the best frame per angle is ever written to C3. The uploaded clip is deleted as soon as it has been analyzed.
 
@@ -50,7 +51,7 @@ Start the internal API (the web app proxies to it):
 $env:CAPTURE_INTERNAL_TOKEN = "<at least 16 random characters>"; .venv\Scripts\uvicorn capture.app:create_default_app --factory --port 8100
 ```
 
-Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8).
+Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PATH`, `CAPTURE_INTERNAL_TOKEN`, `FICTIONAL_ONLY` (default `true`), `CAPTURE_TARGET_FPS` (default 8), `DEMO_CONSENT_MODE` (default `false`; only for the consenting juror scan, see [demo-juror-scan.md](../../docs/capture/demo-juror-scan.md)).
 
 ## Test
 
