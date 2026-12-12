@@ -58,7 +58,7 @@ Environment: `CAPTURE_STORAGE_ROOT` (default `.capture-data`), `CAPTURE_MODEL_PA
 .venv\Scripts\python -m pytest
 ```
 
-The MediaPipe integration test runs once the model is downloaded. Golden clips run when `CAPTURE_GOLDEN_DIR` points to a folder of fictional or consented clips with `.expected.json` files (never commit them).
+The MediaPipe integration tests run once the model is downloaded. They use a face drawn in code (no real person) to pin the yaw sign, mirroring and eye leveling against the real model. Golden clips run when `CAPTURE_GOLDEN_DIR` points to a folder of fictional or consented clips with `.expected.json` files (never commit them).
 
 ## Not built yet
 

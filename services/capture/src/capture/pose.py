@@ -6,7 +6,9 @@ camera; the canonical face looks along +z. We decompose R = Ry(yaw) · Rx(b) · 
 Our convention: yaw > 0 means the subject turned toward their own left. Seen by an
 unmirrored camera, the nose then points to the image right (+x), which is a positive
 rotation about +y, so yaw = atan2(R[0,2], R[2,2]) needs no sign flip. Pitch > 0 means
-chin up. Confirm on a golden clip whenever the MediaPipe version changes.
+chin up. The yaw sign is pinned against the real model by
+tests/test_mediapipe_integration.py (drawn face, turned and mirrored); pitch is not, since the
+angle bins are symmetric in pitch.
 """
 
 import math
