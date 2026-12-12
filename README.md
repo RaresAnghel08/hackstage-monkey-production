@@ -6,4 +6,3 @@ Statueto is a creator-first marketplace for licensing likenesses and taking appr
 
 [Read the architecture and the rules every contributor and agent follows](architecture.md).
 
-p1
