@@ -1,19 +1,24 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+
 const LINKS = [
-  { label: "Library", href: "#library" },
-  { label: "Consent", href: "#consent" },
+  { label: "Marketplace", href: "/marketplace" },
 ] as const;
 
 export function SiteHeader() {
+  const pathname = usePathname();
   return (
     <header className="site-header">
-      <a className="wordmark" href="#top" aria-label="Statueto home">
+      <Link className="wordmark" href="/" aria-label="Statueto home">
         Statueto
-      </a>
+      </Link>
       <nav className="site-nav" aria-label="Primary">
         {LINKS.map((link) => (
-          <a key={link.href} href={link.href}>
+          <Link key={link.href} href={link.href} aria-current={pathname === link.href ? "page" : undefined}>
             {link.label}
-          </a>
+          </Link>
         ))}
       </nav>
       <div className="site-actions">
