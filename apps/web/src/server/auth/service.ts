@@ -18,6 +18,12 @@ const SESSION_DAYS = 30;
 
 export interface AuthUser { id: string; email: string; emailConfirmedAt: Date | null }
 
+/** Postgres error code, also when drizzle wraps the driver error in `cause`. */
+const pgCode = (e: unknown): string | undefined => {
+  const err = e as { code?: string; cause?: { code?: string } };
+  return err.code ?? err.cause?.code;
+};
+
 const tokenHash = (token: string) => createHash("sha256").update(token).digest("hex");
 const normalizeEmail = (email: string) => email.trim().toLowerCase();
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -25,8 +31,10 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 async function startSession(userId: string): Promise<void> {
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + SESSION_DAYS * 24 * 3600 * 1000);
+  // Raw `sql` params are not serialized by drizzle: pass the timestamp as ISO text and cast it.
   await getAuthDb().execute(
-    sql`insert into app_auth.session (token_hash, user_id, expires_at) values (${tokenHash(token)}, ${userId}, ${expires})`,
+    sql`insert into app_auth.session (token_hash, user_id, expires_at)
+        values (${tokenHash(token)}, ${userId}, ${expires.toISOString()}::timestamptz)`,
   );
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
@@ -53,7 +61,7 @@ export async function signUp(emailRaw: string, password: string, accountType: st
       returning id`);
     id = rows[0]?.id;
   } catch (e) {
-    if ((e as { code?: string }).code === "23505") return { ok: false, reason: "taken" };
+    if (pgCode(e) === "23505") return { ok: false, reason: "taken" };
     throw e;
   }
   if (!id) throw new Error("sign-up returned no id");
