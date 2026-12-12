@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://artificial-faces.local/contracts/identity-package.v1.schema.json",
+  "title": "IdentityPackage v1",
+  "description": "Versioned, immutable hand-off from the capture module to the rest of the system. Must never contain raw captures, verification results or biometric templates (architecture.md I-3).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "asset_id",
+    "version",
+    "identity_kind",
+    "content_hash",
+    "references",
+    "preview",
+    "provenance",
+    "permitted_uses_ref",
+    "export_formats",
+    "provider_handles"
+  ],
+  "properties": {
+    "schema": { "const": "identity-package/v1" },
+    "asset_id": { "type": "string", "pattern": "^ast_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "version": { "type": "integer", "minimum": 1 },
+    "identity_kind": { "enum": ["real_creator", "fictional", "synthetic"] },
+    "content_hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "references": {
+      "type": "array",
+      "minItems": 3,
+      "items": { "$ref": "#/$defs/reference" }
+    },
+    "preview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["turntable_uri", "glb_uri"],
+      "properties": {
+        "turntable_uri": { "type": ["string", "null"] },
+        "glb_uri": { "type": ["string", "null"] }
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["capture_session_id", "source", "pipeline_version", "reconstruction", "created_at"],
+      "properties": {
+        "capture_session_id": { "type": "string", "pattern": "^cap_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "source": { "enum": ["guided_video", "multi_angle_photos", "generated"] },
+        "pipeline_version": { "type": "string" },
+        "reconstruction": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["backend", "version", "quality_score"],
+              "properties": {
+                "backend": { "type": "string" },
+                "version": { "type": "string" },
+                "quality_score": { "type": "number", "minimum": 0, "maximum": 1 }
+              }
+            }
+          ]
+        },
+        "created_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "permitted_uses_ref": { "type": ["string", "null"], "pattern": "^lst_[0-9A-HJKMNP-TV-Z]{26}$" },
+    "export_formats": {
+      "type": "array",
+      "items": { "enum": ["reference_bundle_png", "glb"] },
+      "uniqueItems": true
+    },
+    "provider_handles": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["angle", "uri", "sha256", "width", "height"],
+      "properties": {
+        "angle": {
+          "enum": ["front", "three_quarter_left", "three_quarter_right", "profile_left", "profile_right"]
+        },
+        "uri": { "type": "string" },
+        "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
+        "width": { "type": "integer", "minimum": 512 },
+        "height": { "type": "integer", "minimum": 512 }
+      }
+    }
+  }
+}
