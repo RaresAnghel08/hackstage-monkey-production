@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
@@ -7,6 +8,12 @@ const PASSWORD = "correct-horse-battery";
 // Labeled fictional synthetic portraits from the landing page (ADR-0006), never a real person.
 const FACES = path.join(__dirname, "fixtures");
 const MAILPIT = "http://127.0.0.1:54324/api/v1";
+// Follows supabase/config.jsonc: the first "enable_confirmations" is the email provider's.
+const EMAIL_CONFIRMATIONS = /"enable_confirmations":\s*true/.test(
+  /"email":\s*\{[\s\S]*?"enable_confirmations":\s*(true|false)/.exec(
+    readFileSync(path.join(__dirname, "../../../supabase/config.jsonc"), "utf8"),
+  )?.[0] ?? "",
+);
 
 async function signUp(page: Page, type: "creator" | "brand", email: string) {
   await page.goto("/start");
@@ -14,11 +21,20 @@ async function signUp(page: Page, type: "creator" | "brand", email: string) {
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  if (EMAIL_CONFIRMATIONS) {
+    await expect(page.getByRole("heading", { name: "Check your email" })).toBeVisible();
+  } else {
+    // No confirmation step: sign-up returns a session and lands in the account area.
+    await expect(page).toHaveURL(/\/(account|creator|business)/);
+  }
 }
 
 /** Reads the confirmation mail from the local Supabase mail catcher (Mailpit) and follows its link. */
 async function confirmEmail(page: Page, email: string) {
+  if (!EMAIL_CONFIRMATIONS) {
+    await page.goto("/account"); // where the confirmation link would have led
+    return;
+  }
   let link = "";
   await expect(async () => {
     const found = (await (await page.request.get(`${MAILPIT}/search?query=${encodeURIComponent(`to:${email}`)}`)).json()) as { messages: { ID: string }[] };
@@ -227,7 +243,8 @@ test("brand reaches the workspace at once; commercial use stays locked until a r
   await expect(page).toHaveURL(/\/business/);
 });
 
-test("sign in is refused until the email is confirmed, and errors do not reveal accounts", async ({ page }) => {
+test("sign in is refused until the email is confirmed", async ({ page }) => {
+  test.skip(!EMAIL_CONFIRMATIONS, "email confirmation is off in supabase/config.jsonc");
   const email = unique("creator");
   await signUp(page, "creator", email);
 
@@ -236,8 +253,12 @@ test("sign in is refused until the email is confirmed, and errors do not reveal 
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator("p.error")).toContainText("Confirm your email first");
+});
 
+test("sign-in errors do not reveal accounts", async ({ page }) => {
+  await page.goto("/signin");
   await page.getByLabel("Email").fill("nobody@example.test");
+  await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.locator("p.error")).toContainText("Check your details");
 });
