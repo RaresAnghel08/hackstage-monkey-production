@@ -11,7 +11,7 @@ from capture.api import create_app
 from capture.config import Settings
 from capture.maintenance import PurgeLoop
 from capture.service import CaptureService
-from capture.storage import LocalStorage
+from capture.storage import PACKAGES, RAW, LocalStorage, Storage
 from capture.verify import FictionalOnlyVerifier
 
 
@@ -24,7 +24,7 @@ def build_service(settings: Settings) -> CaptureService:
     def analyzer_factory(mode: Mode) -> FaceAnalyzer:
         return MediaPipeFaceAnalyzer(settings.model_path, mode)
 
-    storage = LocalStorage(settings.storage_root)
+    storage = build_storage(settings)
     service = CaptureService(
         analyzer_factory=analyzer_factory,
         storage=storage,
@@ -39,6 +39,27 @@ def build_service(settings: Settings) -> CaptureService:
         # purged or withdrawn, so delete them now. Never share a root with a Postgres setup.
         storage.wipe()
     return service
+
+
+def build_storage(settings: Settings) -> Storage:
+    if settings.storage_kind == "local":
+        return LocalStorage(settings.storage_root)
+    if settings.storage_kind != "s3":
+        raise ValueError(f"CAPTURE_STORAGE must be local or s3, not {settings.storage_kind!r}")
+    if not settings.database_url:
+        # Objects would outlive the in-memory records that point to them: nothing could
+        # reach, purge or withdraw them after a restart.
+        raise ValueError("CAPTURE_STORAGE=s3 needs CAPTURE_DATABASE_URL (Postgres)")
+    if not settings.s3_bucket_raw or not settings.s3_bucket_packages:
+        raise ValueError("CAPTURE_STORAGE=s3 needs CAPTURE_S3_BUCKET_RAW and "
+                         "CAPTURE_S3_BUCKET_PACKAGES")
+    from capture.s3storage import S3Storage
+
+    return S3Storage(
+        {RAW: settings.s3_bucket_raw, PACKAGES: settings.s3_bucket_packages},
+        endpoint_url=settings.s3_endpoint_url, region=settings.s3_region,
+        kms_key_id=settings.s3_kms_key_id,
+    )
 
 
 def _repositories(settings: Settings) -> dict[str, Any]:

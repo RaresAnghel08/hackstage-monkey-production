@@ -157,8 +157,8 @@ class CaptureService:
             RAW, f"{session.id}/uploads/{uuid.uuid4().hex}{suffix}", stream, MAX_UPLOAD_BYTES
         )
         try:
-            path = self.storage.local_path(uri)
-            return self._analyze(session, sample_video(path, self._fps, mirrored), "video")
+            with self.storage.open_local(uri) as path:
+                return self._analyze(session, sample_video(path, self._fps, mirrored), "video")
         finally:
             self.storage.delete(uri)
 

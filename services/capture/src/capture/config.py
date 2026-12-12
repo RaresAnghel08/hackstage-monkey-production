@@ -26,6 +26,12 @@ class Settings:
     dev_ui: bool = False
     database_url: str | None = None  # unset: in-memory repositories, data dies with the process
     purge_interval_s: float = 300.0  # 0 turns the background purge off
+    storage_kind: str = "local"  # local | s3 (ADR capture-0006)
+    s3_bucket_raw: str | None = None  # C3 raw-captures
+    s3_bucket_packages: str | None = None  # C2 identity-packages
+    s3_endpoint_url: str | None = None  # MinIO, R2 or another S3-compatible endpoint
+    s3_region: str | None = None
+    s3_kms_key_id: str | None = None  # unset: SSE-S3 (AES256); set: SSE-KMS with this key
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -39,4 +45,10 @@ class Settings:
             dev_ui=_flag("CAPTURE_DEV_UI", False),
             database_url=os.environ.get("CAPTURE_DATABASE_URL") or None,
             purge_interval_s=float(os.environ.get("CAPTURE_PURGE_INTERVAL_S", "300")),
+            storage_kind=os.environ.get("CAPTURE_STORAGE", "local").strip().lower(),
+            s3_bucket_raw=os.environ.get("CAPTURE_S3_BUCKET_RAW") or None,
+            s3_bucket_packages=os.environ.get("CAPTURE_S3_BUCKET_PACKAGES") or None,
+            s3_endpoint_url=os.environ.get("CAPTURE_S3_ENDPOINT_URL") or None,
+            s3_region=os.environ.get("CAPTURE_S3_REGION") or None,
+            s3_kms_key_id=os.environ.get("CAPTURE_S3_KMS_KEY_ID") or None,
         )
