@@ -1,0 +1,539 @@
+{
+  "source": "MakeHuman CC0 asset packs via MPFB 2.0.18",
+  "presets": [
+    {
+      "id": "male",
+      "label": "Male",
+      "file": "male.glb",
+      "height": 1.7864,
+      "skinAverage": [
+        0.8774,
+        0.6609,
+        0.5366
+      ],
+      "anchors": {
+        "eyeLeft": [
+          0.03005,
+          1.67513,
+          0.12923
+        ],
+        "eyeRight": [
+          -0.03005,
+          1.67513,
+          0.12923
+        ],
+        "noseTip": [
+          0.0,
+          1.63377,
+          0.17148
+        ],
+        "chin": [
+          0.0,
+          1.55576,
+          0.13284
+        ],
+        "headTop": [
+          0.0,
+          1.78639,
+          0.06059
+        ]
+      },
+      "faceParts": [
+        "eyes",
+        "eyebrows",
+        "eyelashes"
+      ],
+      "items": [
+        {
+          "category": "hair",
+          "id": "short01",
+          "label": "Short crop",
+          "group": "men",
+          "node": "hair:short01"
+        },
+        {
+          "category": "hair",
+          "id": "short02",
+          "label": "Textured short",
+          "group": "men",
+          "node": "hair:short02"
+        },
+        {
+          "category": "hair",
+          "id": "short04",
+          "label": "Side part",
+          "group": "men",
+          "node": "hair:short04"
+        },
+        {
+          "category": "hair",
+          "id": "afro01",
+          "label": "Afro",
+          "group": "men",
+          "node": "hair:afro01"
+        },
+        {
+          "category": "hair",
+          "id": "bob01",
+          "label": "Bob",
+          "group": "women",
+          "node": "hair:bob01"
+        },
+        {
+          "category": "hair",
+          "id": "long01",
+          "label": "Long straight",
+          "group": "women",
+          "node": "hair:long01"
+        },
+        {
+          "category": "hair",
+          "id": "ponytail01",
+          "label": "Ponytail",
+          "group": "women",
+          "node": "hair:ponytail01"
+        },
+        {
+          "category": "hair",
+          "id": "braid01",
+          "label": "Braid",
+          "group": "women",
+          "node": "hair:braid01"
+        },
+        {
+          "category": "top",
+          "id": "tshirt_tucked",
+          "label": "Basic T-shirt",
+          "group": "",
+          "node": "top:tshirt_tucked"
+        },
+        {
+          "category": "top",
+          "id": "tshirt_male",
+          "label": "Loose T-shirt",
+          "group": "men",
+          "node": "top:tshirt_male",
+          "hideBit": 0
+        },
+        {
+          "category": "top",
+          "id": "tshirt_female",
+          "label": "Fitted T-shirt",
+          "group": "women",
+          "node": "top:tshirt_female",
+          "hideBit": 1
+        },
+        {
+          "category": "top",
+          "id": "polo",
+          "label": "Polo shirt",
+          "group": "",
+          "node": "top:polo"
+        },
+        {
+          "category": "bottom",
+          "id": "cargo",
+          "label": "Cargo pants",
+          "group": "",
+          "node": "bottom:cargo"
+        },
+        {
+          "category": "bottom",
+          "id": "wool",
+          "label": "Tailored pants",
+          "group": "",
+          "node": "bottom:wool"
+        },
+        {
+          "category": "bottom",
+          "id": "shorts",
+          "label": "Denim shorts",
+          "group": "",
+          "node": "bottom:shorts",
+          "hideBit": 2
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_white",
+          "label": "White sneakers",
+          "group": "",
+          "node": "shoes:sneaker_white",
+          "hideBit": 3
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_grey",
+          "label": "Grey sneakers",
+          "group": "",
+          "node": "shoes:sneaker_grey",
+          "hideBit": 4
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_blue",
+          "label": "Blue sneakers",
+          "group": "",
+          "node": "shoes:sneaker_blue",
+          "hideBit": 5
+        }
+      ],
+      "bytes": 4415512
+    },
+    {
+      "id": "female",
+      "label": "Female",
+      "file": "female.glb",
+      "height": 1.565,
+      "skinAverage": [
+        0.8088,
+        0.6199,
+        0.513
+      ],
+      "anchors": {
+        "eyeLeft": [
+          0.0282,
+          1.46193,
+          0.10898
+        ],
+        "eyeRight": [
+          -0.0282,
+          1.46193,
+          0.10898
+        ],
+        "noseTip": [
+          0.0,
+          1.4293,
+          0.15058
+        ],
+        "chin": [
+          0.0,
+          1.35717,
+          0.07904
+        ],
+        "headTop": [
+          0.0,
+          1.565,
+          0.04123
+        ]
+      },
+      "faceParts": [
+        "eyes",
+        "eyebrows",
+        "eyelashes"
+      ],
+      "items": [
+        {
+          "category": "hair",
+          "id": "short01",
+          "label": "Short crop",
+          "group": "men",
+          "node": "hair:short01"
+        },
+        {
+          "category": "hair",
+          "id": "short02",
+          "label": "Textured short",
+          "group": "men",
+          "node": "hair:short02"
+        },
+        {
+          "category": "hair",
+          "id": "short04",
+          "label": "Side part",
+          "group": "men",
+          "node": "hair:short04"
+        },
+        {
+          "category": "hair",
+          "id": "afro01",
+          "label": "Afro",
+          "group": "men",
+          "node": "hair:afro01"
+        },
+        {
+          "category": "hair",
+          "id": "bob01",
+          "label": "Bob",
+          "group": "women",
+          "node": "hair:bob01"
+        },
+        {
+          "category": "hair",
+          "id": "long01",
+          "label": "Long straight",
+          "group": "women",
+          "node": "hair:long01"
+        },
+        {
+          "category": "hair",
+          "id": "ponytail01",
+          "label": "Ponytail",
+          "group": "women",
+          "node": "hair:ponytail01"
+        },
+        {
+          "category": "hair",
+          "id": "braid01",
+          "label": "Braid",
+          "group": "women",
+          "node": "hair:braid01"
+        },
+        {
+          "category": "top",
+          "id": "tshirt_tucked",
+          "label": "Basic T-shirt",
+          "group": "",
+          "node": "top:tshirt_tucked"
+        },
+        {
+          "category": "top",
+          "id": "tshirt_male",
+          "label": "Loose T-shirt",
+          "group": "men",
+          "node": "top:tshirt_male",
+          "hideBit": 0
+        },
+        {
+          "category": "top",
+          "id": "tshirt_female",
+          "label": "Fitted T-shirt",
+          "group": "women",
+          "node": "top:tshirt_female",
+          "hideBit": 1
+        },
+        {
+          "category": "top",
+          "id": "polo",
+          "label": "Polo shirt",
+          "group": "",
+          "node": "top:polo"
+        },
+        {
+          "category": "bottom",
+          "id": "cargo",
+          "label": "Cargo pants",
+          "group": "",
+          "node": "bottom:cargo"
+        },
+        {
+          "category": "bottom",
+          "id": "wool",
+          "label": "Tailored pants",
+          "group": "",
+          "node": "bottom:wool"
+        },
+        {
+          "category": "bottom",
+          "id": "shorts",
+          "label": "Denim shorts",
+          "group": "",
+          "node": "bottom:shorts",
+          "hideBit": 2
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_white",
+          "label": "White sneakers",
+          "group": "",
+          "node": "shoes:sneaker_white",
+          "hideBit": 3
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_grey",
+          "label": "Grey sneakers",
+          "group": "",
+          "node": "shoes:sneaker_grey",
+          "hideBit": 4
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_blue",
+          "label": "Blue sneakers",
+          "group": "",
+          "node": "shoes:sneaker_blue",
+          "hideBit": 5
+        }
+      ],
+      "bytes": 4424092
+    },
+    {
+      "id": "neutral",
+      "label": "Neutral",
+      "file": "neutral.glb",
+      "height": 1.6602,
+      "skinAverage": [
+        0.8774,
+        0.6609,
+        0.5366
+      ],
+      "anchors": {
+        "eyeLeft": [
+          0.02891,
+          1.55399,
+          0.11814
+        ],
+        "eyeRight": [
+          -0.02891,
+          1.55399,
+          0.11814
+        ],
+        "noseTip": [
+          0.0,
+          1.51829,
+          0.15973
+        ],
+        "chin": [
+          0.0,
+          1.44317,
+          0.09621
+        ],
+        "headTop": [
+          0.0,
+          1.66024,
+          0.05017
+        ]
+      },
+      "faceParts": [
+        "eyes",
+        "eyebrows",
+        "eyelashes"
+      ],
+      "items": [
+        {
+          "category": "hair",
+          "id": "short01",
+          "label": "Short crop",
+          "group": "men",
+          "node": "hair:short01"
+        },
+        {
+          "category": "hair",
+          "id": "short02",
+          "label": "Textured short",
+          "group": "men",
+          "node": "hair:short02"
+        },
+        {
+          "category": "hair",
+          "id": "short04",
+          "label": "Side part",
+          "group": "men",
+          "node": "hair:short04"
+        },
+        {
+          "category": "hair",
+          "id": "afro01",
+          "label": "Afro",
+          "group": "men",
+          "node": "hair:afro01"
+        },
+        {
+          "category": "hair",
+          "id": "bob01",
+          "label": "Bob",
+          "group": "women",
+          "node": "hair:bob01"
+        },
+        {
+          "category": "hair",
+          "id": "long01",
+          "label": "Long straight",
+          "group": "women",
+          "node": "hair:long01"
+        },
+        {
+          "category": "hair",
+          "id": "ponytail01",
+          "label": "Ponytail",
+          "group": "women",
+          "node": "hair:ponytail01"
+        },
+        {
+          "category": "hair",
+          "id": "braid01",
+          "label": "Braid",
+          "group": "women",
+          "node": "hair:braid01"
+        },
+        {
+          "category": "top",
+          "id": "tshirt_tucked",
+          "label": "Basic T-shirt",
+          "group": "",
+          "node": "top:tshirt_tucked"
+        },
+        {
+          "category": "top",
+          "id": "tshirt_male",
+          "label": "Loose T-shirt",
+          "group": "men",
+          "node": "top:tshirt_male",
+          "hideBit": 0
+        },
+        {
+          "category": "top",
+          "id": "tshirt_female",
+          "label": "Fitted T-shirt",
+          "group": "women",
+          "node": "top:tshirt_female",
+          "hideBit": 1
+        },
+        {
+          "category": "top",
+          "id": "polo",
+          "label": "Polo shirt",
+          "group": "",
+          "node": "top:polo"
+        },
+        {
+          "category": "bottom",
+          "id": "cargo",
+          "label": "Cargo pants",
+          "group": "",
+          "node": "bottom:cargo"
+        },
+        {
+          "category": "bottom",
+          "id": "wool",
+          "label": "Tailored pants",
+          "group": "",
+          "node": "bottom:wool"
+        },
+        {
+          "category": "bottom",
+          "id": "shorts",
+          "label": "Denim shorts",
+          "group": "",
+          "node": "bottom:shorts",
+          "hideBit": 2
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_white",
+          "label": "White sneakers",
+          "group": "",
+          "node": "shoes:sneaker_white",
+          "hideBit": 3
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_grey",
+          "label": "Grey sneakers",
+          "group": "",
+          "node": "shoes:sneaker_grey",
+          "hideBit": 4
+        },
+        {
+          "category": "shoes",
+          "id": "sneaker_blue",
+          "label": "Blue sneakers",
+          "group": "",
+          "node": "shoes:sneaker_blue",
+          "hideBit": 5
+        }
+      ],
+      "bytes": 4415512
+    }
+  ]
+}

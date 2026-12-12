@@ -47,3 +47,7 @@ services/capture/tools/
 # MediaPipe models (fetched by capture.cli fetch-model) and OpenMVS run logs
 services/capture/models/
 services/capture/*.log
+
+# Avatar filler assets: raw MakeHuman packs and MPFB zip (fetched per machine, see assets/README.md)
+assets/downloads/
+assets/makehuman-data/

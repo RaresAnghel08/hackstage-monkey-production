@@ -17,6 +17,7 @@ import dynamic from "next/dynamic";
 import { generateModelAction } from "../../actions";
 
 const Preview = dynamic(() => import("./preview").then(m => m.Preview), { ssr: false });
+const AvatarStudio = dynamic(() => import("./avatar-studio").then(m => m.AvatarStudio), { ssr: false });
 const STEPS = ["Checking your photos", "Aligning reference photos", "Texturing the 3D face", "Describing facial features, hair and skin"];
 
 type Run = { kind: "idle" } | { kind: "running"; step: number } | { kind: "done" } | { kind: "error"; message: string };
@@ -33,6 +34,7 @@ export function ModelStudio({ vault, modelReady, readyAt, fictionalOnly }: { vau
   const [confirmed, setConfirmed] = useState(false);
   const [unsynced, setUnsynced] = useState<boolean | null>(null);
   const [reading, setReading] = useState(false);
+  const [avatarPortrait, setAvatarPortrait] = useState<string | null>(null);
   const busy = reading || run.kind === "running" || !loaded;
   useEffect(() => {
     let active = true;
@@ -175,11 +177,12 @@ export function ModelStudio({ vault, modelReady, readyAt, fictionalOnly }: { vau
           <Link className="btn" href="/creator">Continue</Link>
           <button type="button" className="btn secondary" disabled={busy} onClick={() => setRedo(true)}>Redo</button>
         </div>
+        <AvatarStudio owner={vault.owner} scan={scan} onPortrait={setAvatarPortrait} />
         {scan.description && <details className="studio-option">
           <summary>Face description · AI draft</summary>
           <DescriptionEditor description={scan.description} busy={busy} onSave={saveDescription} />
         </details>}
-        <Publish front={scan.references.front} fictionalOnly={fictionalOnly} />
+        <Publish front={scan.references.front} avatar={avatarPortrait} fictionalOnly={fictionalOnly} />
         <details className="studio-option">
           <summary>Local storage</summary>
           <p className="muted">Clearing site data removes this copy.</p>
