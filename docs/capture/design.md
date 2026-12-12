@@ -125,7 +125,13 @@ A version has an immutable **core** and two **bindings** (architecture.md §7.1)
 
 ### 3.7 3D path (prototype, weeks 2–4)
 
-Behind a `ReconstructionBackend` interface (`reconstruct(frames) -> Mesh+Texture`, `export_glb()`, `render(angles)`). The backend is chosen by a measured spike (ADR capture-0002), not up front. Acceptance: renders of the five standard angles from the mesh must pass the same quality checks and keep identity similarity to the original references above threshold. Failure keeps the 2D package; it is never an error for the creator.
+Behind a `ReconstructionBackend` interface (`reconstruct(references) -> ReconstructedHead`, `export_glb(head)`, `render(head, angles)`, plus `id` and `version`). The backend is chosen by a measured spike (ADR capture-0002), not up front. Acceptance: renders of the five standard angles from the mesh must pass the same quality checks and keep identity similarity to the original references above threshold. Failure keeps the 2D package; it is never an error for the creator.
+
+**Implemented (no backend yet), `capture/reconstruction.py`:**
+- Input is the latest package's approved references, read from the `identity-packages` bucket and checked against their SHA-256. Raw frames (C3) are never an input.
+- `review_reconstruction` runs the backend, validates the GLB container (`capture/glb.py`), runs the face analyzer and `assess()` on each render (it must land in its own angle bin and pass every check), then the `IdentityVerifier` on the renders and on two mixed render/original sets. `quality_score` is the mean render score; the default bar is 0.5. A backend exception becomes a recorded reason, not an error.
+- `attach_reconstruction` stores the GLB under `<asset>/glb/<sha256>.glb` and, in one transaction with `identity.package.version_created`, builds version N+1 with the same references and preview, `glb_uri`, `reconstruction` provenance and export format `glb`. If the package changed meanwhile, it skips and deletes the GLB. Real-creator assets are skipped: `FICTIONAL_ONLY` forbids them, and no consent scope covers 3D yet.
+- `python -m capture.cli eval-3d ASSETS_DIR --backend pkg.module:factory --out DIR` runs the same review over folders of fictional references and writes `report.json` (summary: GLB success rate, acceptance rate, mean score, wall time, cost, render failures by angle and reason) and `report.csv` (one row per asset, pass/reasons/score per angle). Reports carry no images; keep inputs fictional and never commit them.
 
 ### 3.8 Error handling
 

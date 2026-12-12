@@ -14,6 +14,7 @@ Turns a creator's face scan into a versioned `identity-package/v1`. Design: [doc
 | S6 | `normalize.py` | Levels the eyes, square crop, ≤ 2048 px (≤ 2× upscale, ≥ 512 px), PNG without metadata, SHA-256. |
 | S7 | `preview.py` | Animated WebP turntable from the references. |
 | S8 | `package.py` | Content hash, immutable versions, core vs bindings, schema validation, `FICTIONAL_ONLY` guard. |
+| S9 | `reconstruction.py`, `glb.py` | 3D plumbing without a backend: `ReconstructionBackend` interface, render review (same quality checks + identity consistency), GLB validation, a new package version with the GLB on pass, and the `eval-3d` harness for the spike (ADR capture-0002). |
 | S10 | `service.py`, `maintenance.py` | Purges raw frames after 7 days (packaged) or 24 h (abandoned), and on `creator.withdrawn`; erases assets whose demo consent expired. A background thread runs the purge every `CAPTURE_PURGE_INTERVAL_S`. |
 | — | `service.py`, `session.py`, `events.py` | Session state machine, retakes, outbox events. |
 | — | `persistence.py`, `postgres.py`, `codec.py`, `migrations/` | Repository interfaces, the Postgres implementation in schema `identity_private`, JSON round trips for the session aggregate, SQL migrations (ADR capture-0005). |
@@ -94,6 +95,6 @@ The MediaPipe integration tests run once the model is downloaded (on Linux they 
 - Job table with leases (ADR-0003): analysis still runs inside the HTTP request.
 - The insert-only `audit` schema (I-12). Web and marketplace do not consume the event feed yet.
 - A real identity verifier for real creators (liveness + face compare via a vetted provider).
-- 3D reconstruction backends and the evaluation harness (ADR capture-0002).
+- A 3D reconstruction backend: the interface, acceptance flow and `eval-3d` harness exist; the spike picks the backend (ADR capture-0002).
 - Browser-side capture UI with live guidance (owned by the web module, uses the same pose convention).
 - True occlusion detection: MediaPipe Face Landmarker does not report hands or masks over the face; `landmark_visibility` only measures framing.
