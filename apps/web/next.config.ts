@@ -10,11 +10,11 @@ const nextConfig: NextConfig = {
   turbopack: { root: repoRoot },
   // Keep ffmpeg-static as a runtime require so it resolves its own binary path.
   serverExternalPackages: ["ffmpeg-static"],
-  // Vercel functions have no system ffmpeg or fonts: ship the binary and the drawtext font.
+  // Vercel functions have no system ffmpeg or fonts: ship the binary and the pre-rendered AI label images.
   outputFileTracingIncludes: {
     "/**": [
       "../../node_modules/.pnpm/ffmpeg-static@*/node_modules/ffmpeg-static/ffmpeg",
-      "../../packages/generation/assets/fonts/DejaVuSans.ttf",
+      "../../packages/generation/assets/labels/*.png",
     ],
   },
 };

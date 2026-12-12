@@ -5,20 +5,26 @@ import { join } from "node:path";
 import { spawn } from "node:child_process";
 import ffmpegStatic from "ffmpeg-static";
 
-// Hosts such as Vercel have no system ffmpeg or fonts, so both ship with the app:
-// ffmpeg-static's binary (traced in apps/web/next.config.ts) and a DejaVu font for drawtext.
+// Hosts such as Vercel have no system ffmpeg, so ffmpeg-static's binary ships with the app (traced in
+// apps/web/next.config.ts). Its Linux build has no drawtext (no libfreetype), so the visible AI label
+// (I-9) is a pre-rendered PNG overlaid with the core `overlay` filter (scripts/make-labels.mjs).
 const FFMPEG = process.env.FFMPEG_PATH || ffmpegStatic || "ffmpeg";
-const FONT_FILE = [
-  process.env.GENERATION_FONT_FILE,
-  join(process.cwd(), "../../packages/generation/assets/fonts/DejaVuSans.ttf"), // cwd = apps/web
-  join(process.cwd(), "packages/generation/assets/fonts/DejaVuSans.ttf"), // cwd = repo root
-].find((p): p is string => Boolean(p && existsSync(p)));
-// drawtext option value: forward slashes, escaped drive-letter colon (Windows dev machines).
-const fontOption = FONT_FILE ? `fontfile='${FONT_FILE.replace(/\\/g, "/").replace(/:/g, "\\:")}':` : "";
+const LABEL_DIR = [
+  join(process.cwd(), "../../packages/generation/assets/labels"), // cwd = apps/web
+  join(process.cwd(), "packages/generation/assets/labels"), // cwd = repo root
+].find((p) => existsSync(p));
+const LABELS = { mock: "ai-preview-simulated.png", real: "ai-generated.png" } as const;
+
+function labelFile(kind: keyof typeof LABELS): string {
+  const file = LABEL_DIR && join(LABEL_DIR, LABELS[kind]);
+  // Never return AI media without its visible label.
+  if (!file || !existsSync(file)) throw new Error("AI label image missing");
+  return file;
+}
 
 /** Where the media tools were found, for /api/health. No secrets. */
 export function mediaTools() {
-  return { ffmpeg: FFMPEG === "ffmpeg" ? "system" : "bundled", fontFile: FONT_FILE ? "bundled" : null };
+  return { ffmpeg: FFMPEG === "ffmpeg" ? "system" : "bundled", labels: LABEL_DIR ? "bundled" : null };
 }
 
 export function provider() {
@@ -28,7 +34,7 @@ export function provider() {
 }
 
 // Pipe only local bytes through ffmpeg. Never let a provider choose a file path or a filter.
-function render(input: Buffer | string, args: string[], filter: string, video: boolean) {
+function render(input: Buffer | string, args: string[], filter: string, video: boolean, overlay?: string) {
   return new Promise<Buffer>((resolve, reject) => {
     const output = video
       ? ["-an", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "frag_keyframe+empty_moov", "-f", "mp4"]
@@ -40,14 +46,16 @@ function render(input: Buffer | string, args: string[], filter: string, video: b
         "-v",
         "error",
         "-protocol_whitelist",
-        typeof input === "string" ? "file" : "pipe",
+        typeof input === "string" ? "file" : overlay ? "pipe,file" : "pipe",
         ...args,
         "-i",
         typeof input === "string" ? input : "pipe:0",
+        ...(overlay ? ["-i", overlay] : []),
         "-t",
         "6",
-        "-vf",
-        filter,
+        ...(overlay
+          ? ["-filter_complex", `[0:v]${filter}[base];[base][1:v]overlay=16:main_h-overlay_h-16`]
+          : ["-vf", filter]),
         ...output,
         "pipe:1",
       ],
@@ -124,21 +132,15 @@ export async function generate(source: Buffer, kind: string, prompt: string, exp
     mock && video
       ? "zoompan=z='min(zoom+0.001,1.12)':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=120:s=768x768:fps=24,"
       : "";
-  const label = mock ? "AI preview - Simulated" : "AI generated";
-  const filter =
-    motion +
-    "scale=768:-2,drawtext=" +
-    fontOption +
-    "text='" +
-    label +
-    "':x=24:y=h-52:fontsize=24:fontcolor=white:box=1:boxcolor=black@0.8:boxborderw=8";
-  if (!video || mock) return render(bytes, ["-f", "image2pipe"], filter, video);
+  const label = labelFile(mock ? "mock" : "real");
+  const filter = motion + "scale=768:-2";
+  if (!video || mock) return render(bytes, ["-f", "image2pipe"], filter, video, label);
   // MP4 metadata may be at the end of the file, so the demuxer must be able to seek.
   const dir = await mkdtemp(join(tmpdir(), "statueto-"));
   try {
     const path = join(dir, "input.mp4");
     await writeFile(path, bytes, { mode: 0o600 });
-    return await render(path, ["-f", "mov"], filter, true);
+    return await render(path, ["-f", "mov"], filter, true, label);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
