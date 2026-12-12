@@ -1,23 +1,22 @@
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
-import { createSupabase } from "@/lib/supabase/server";
+import { currentUser } from "../auth/service";
 import { getDb } from "../db/client";
 import { account } from "../db/schema";
 import type { AccountType } from "./service";
 
 export interface SessionUser { id: string; email: string; emailVerified: boolean; accountType: AccountType }
 
-/** The verified user: getUser() asks Supabase Auth, so a forged cookie fails. The type comes from our own table. */
+/** The verified user: the session token is checked in the database, so a forged cookie fails. The type comes from our own table. */
 export async function getSessionUser(): Promise<SessionUser | null> {
-  const supabase = await createSupabase();
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) return null;
-  const [row] = await getDb().select().from(account).where(eq(account.id, data.user.id));
+  const user = await currentUser();
+  if (!user) return null;
+  const [row] = await getDb().select().from(account).where(eq(account.id, user.id));
   if (!row || (row.accountType !== "creator" && row.accountType !== "brand")) return null;
   return {
-    id: data.user.id,
-    email: data.user.email ?? "",
-    emailVerified: Boolean(data.user.email_confirmed_at),
+    id: user.id,
+    email: user.email,
+    emailVerified: Boolean(user.emailConfirmedAt),
     accountType: row.accountType,
   };
 }

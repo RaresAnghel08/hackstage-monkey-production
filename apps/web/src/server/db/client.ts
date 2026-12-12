@@ -1,32 +1,41 @@
 import postgres from "postgres";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import * as schema from "./schema";
-import { hostedRoleUrl } from "./hosted";
+import { hostedRoleUrl, type AppRole } from "./hosted";
 
 export type Db = PostgresJsDatabase<typeof schema>;
 
 /**
- * Two real database logins (ADR-0004, ADR-0008):
+ * Three real database logins (ADR-0004, ADR-0008, ADR-0014):
  *  - DATABASE_URL          -> role web_app: accounts tables, insert-only audit, no identity_private.
  *  - IDENTITY_DATABASE_URL -> role identity_svc: the only role that can read identity_private (I-2).
+ *  - AUTH_DATABASE_URL     -> role auth_svc: the only role that can read password hashes and sessions.
+ * On Vercel (DB_ROLE_SECRET set) all three are derived from the marketplace database's URL, and the
+ * integration's own DATABASE_URL (the owner login) is never used by the app.
  */
-function required(name: "DATABASE_URL" | "IDENTITY_DATABASE_URL"): string {
-  // On Vercel the role URLs are derived from the Supabase integration's variables (./hosted.ts).
-  const v = process.env[name] ?? hostedRoleUrl(name === "DATABASE_URL" ? "web_app" : "identity_svc");
-  if (!v) throw new Error(`${name} is not set. Copy apps/web/.env.example to .env.local (see README in supabase/).`);
+const ROLES = { DATABASE_URL: "web_app", IDENTITY_DATABASE_URL: "identity_svc", AUTH_DATABASE_URL: "auth_svc" } as const;
+type UrlVar = keyof typeof ROLES;
+
+function required(name: UrlVar): string {
+  const role: AppRole = ROLES[name];
+  const v = process.env.DB_ROLE_SECRET ? hostedRoleUrl(role) : process.env[name];
+  if (!v) throw new Error(`${name} is not set. Copy apps/web/.env.example to .env.local.`);
   return v;
 }
 
 const g = globalThis as unknown as { __statuetoDbs?: Record<string, Db> };
 
-function open(name: "DATABASE_URL" | "IDENTITY_DATABASE_URL"): Db {
+function open(name: UrlVar): Db {
   g.__statuetoDbs ??= {};
-  // prepare: false keeps this safe behind Supabase's transaction pooler in production.
+  // prepare: false keeps this safe behind transaction poolers (Neon, Supabase).
   return (g.__statuetoDbs[name] ??= drizzle(postgres(required(name), { max: 5, prepare: false }), { schema }));
 }
 
 /** App database handle (role web_app). */
 export const getDb = (): Db => open("DATABASE_URL");
+
+/** Sign-in database handle (role auth_svc). Only src/server/auth may call this. */
+export const getAuthDb = (): Db => open("AUTH_DATABASE_URL");
 
 /**
  * Only identity code (verification) may call this. Runs `fn` in a transaction as `identity_svc`,

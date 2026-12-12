@@ -277,6 +277,7 @@ ADRs live in `docs/adr/` using the template there. Accepted decisions summarized
 | 0008 | Supabase Auth and Postgres for accounts and onboarding; two real DB roles enforce I-2 and I-12 (0007 is on the unmerged PR #3) | Accepted |
 | 0009 | Three-photo face capture in the browser (front, left and right at 45–60°) on MediaPipe Face Landmarker, glasses as a dismissible hint | Accepted |
 | 0010 | Progressive onboarding: sign-up is the only wall; milestones (capture, publish, request, commercial) gate actions; private profile pages | Accepted |
+| 0014 | Neon on Vercel with app-managed sign-in instead of Supabase Auth (supersedes the auth part of 0008) | Accepted |
 
 Capture-specific ADRs (reconstruction backend, capture modality, quality thresholds) are owned by the capture module and live in `docs/adr/` with the `capture-` prefix.
 
