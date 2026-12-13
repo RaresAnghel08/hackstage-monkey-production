@@ -2,10 +2,23 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { actor, campaigns, gallery, matches, listings } from "@/server/licensing/store";
 import { canDraft, canView } from "@policy";
-import { provider } from "@generation";
+import {
+  PLATFORMS,
+  SCRIPT_MAX_CHARS,
+  STUDIO,
+  defaultScript,
+  platformsFor,
+  provider,
+  providerLabel,
+} from "@generation";
 import { Bar, SimulatedChip, StatusChip } from "../../ui";
 import { Agree, Command } from "../controls";
 import { Refresh } from "../refresh";
+import { CopyPost } from "../copy-post";
+
+// Presenter clips wait for the provider inside the server action (ADR 0015).
+export const maxDuration = 300;
+const platformLabel = (id: string | null) => PLATFORMS.find((p) => p.id === id)?.label ?? null;
 
 const date = (v: string) => new Date(v).toISOString().slice(0, 16).replace("T", " ") + " UTC";
 function Reason({ label }: { label: string }) {
@@ -73,9 +86,7 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
             </dd>
             <dt>Generator</dt>
             <dd>
-              {t.provider === "mock"
-                ? "Local simulated previews"
-                : "fal.ai · FLUX Kontext / Kling 2.1 receives the portrait and prompt"}
+              {providerLabel(t.provider)}
             </dd>
             <dt>Brand agreed</dt>
             <dd>{date(c.created_at)}</dd>
@@ -148,7 +159,13 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
                 <p>
                   {t.provider === "mock"
                     ? "Simulated · Uses the portrait for a still or a short zoom clip."
-                    : "Each generation sends the portrait and approved scene to fal.ai and can incur charges."}
+                    : "Each generation sends the portrait and approved scene to the provider and can incur charges. " +
+                      providerLabel(t.provider) +
+                      "."}
+                </p>
+                <p className="muted">
+                  Pick the social placement. The draft is cropped to its format and comes with a caption, hashtags and
+                  the AI disclosure the platform asks for.
                 </p>
                 {provider() !== t.provider ? (
                   <p>This agreement’s provider is unavailable.</p>
@@ -157,6 +174,30 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
                     {(t.format === "both" ? ["image", "video"] : [t.format]).map((kind) => (
                       <Command key={kind} id={id} op="generate" submit={"Generate " + kind}>
                         <input type="hidden" name="kind" value={kind} />
+                        <label>
+                          {kind === "video" ? "Video placement" : "Image placement"}
+                          <select name="platform" required>
+                            {platformsFor(t.format, t.channel)
+                              .filter((p) => p.kind === kind)
+                              .map((p) => (
+                                <option key={p.id} value={p.id}>
+                                  {p.label} · {p.aspect}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                        {kind === "video" && t.provider === STUDIO && (
+                          <label>
+                            Presenter script (third person, no claims, starts with the AI disclosure)
+                            <textarea
+                              name="script"
+                              rows={3}
+                              maxLength={SCRIPT_MAX_CHARS}
+                              defaultValue={defaultScript(t)}
+                              required
+                            />
+                          </label>
+                        )}
                       </Command>
                     ))}
                   </div>
@@ -178,9 +219,13 @@ export default async function CampaignPage({ params }: { params: Promise<{ id: s
                     <img alt="AI campaign draft" src={"/api/creative/" + f.id} />
                   ))}
                 <div>
-                  <StatusChip label={f.kind} value={f.status} />
+                  <StatusChip label={platformLabel(f.platform) ?? f.kind} value={f.status} />
                   <p>{date(f.created_at)}</p>
-                  <p className="muted">{f.prompt}</p>
+                  {f.post ? (
+                    <CopyPost post={f.post} ready={f.status === "approved"} />
+                  ) : (
+                    <p className="muted">{f.prompt}</p>
+                  )}
                   {f.fingerprint && (
                     <details>
                       <summary>File details</summary>

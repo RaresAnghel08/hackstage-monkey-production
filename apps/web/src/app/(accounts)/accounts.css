@@ -1,7 +1,7 @@
 .acct { min-height: 100vh; background: var(--bg); color: var(--ink); font-family: var(--font); }
 .acct a { text-decoration-color: var(--line); }
 .acct-bar { height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 0 var(--pad); border-bottom: 1px solid var(--line); }
-.acct-bar .brand { font-weight: 500; text-decoration: none; letter-spacing: -0.01em; }
+.acct-bar .brand { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; text-decoration: none; letter-spacing: -0.01em; }
 .acct-main { max-width: 720px; margin: 0 auto; padding: 64px var(--pad) 120px; }
 .acct h1 { font-weight: 300; font-size: 36px; line-height: 40px; letter-spacing: -0.01em; margin: 0 0 12px; }
 .acct h2 { font-weight: 400; font-size: 20px; margin: 0 0 8px; }
@@ -471,4 +471,6 @@
 .deal-terms { padding: 16px; background: var(--acct-tint, var(--surface-stone)); border-radius: var(--radius-card-sm); font-size: 14px; line-height: 1.6; }
 .deal-file { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap: 20px; padding: 24px 0; border-top: 1px solid var(--line); }
 .deal-file img, .deal-file video { width: 100%; border-radius: var(--radius-card); }
+.deal-post { display: grid; gap: 8px; }
+.deal-post p { margin: 0; white-space: pre-line; }
 .deals .btn, .deal-publish .btn { white-space: normal; height: auto; min-height: 40px; }

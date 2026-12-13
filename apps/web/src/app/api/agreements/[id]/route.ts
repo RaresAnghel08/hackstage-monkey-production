@@ -13,9 +13,10 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
       recordedAt: new Date().toISOString(),
       ...campaign,
       currentlyActive: canDraft(campaign),
-      files: files.map(({ id, kind, status, fingerprint, created_at, reviewed_at, reason }) => ({
+      files: files.map(({ id, kind, platform, status, fingerprint, created_at, reviewed_at, reason }) => ({
         id,
         kind,
+        platform,
         status,
         fingerprint,
         created_at,

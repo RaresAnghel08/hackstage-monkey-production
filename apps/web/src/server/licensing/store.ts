@@ -44,10 +44,19 @@ export type Campaign = {
   listing_id: string;
   workspace_id: string;
 };
+/** Planned social post for a creative (ADR 0015): copy the brand posts with the approved file. */
+export type Post = {
+  caption: string;
+  hashtags: string[];
+  disclosure: string;
+  script: string | null;
+};
 export type Creative = {
   id: string;
   kind: string;
   prompt: string;
+  platform: string | null;
+  post: Post | null;
   status: string;
   reason: string | null;
   fingerprint: string | null;
@@ -91,6 +100,6 @@ export function matches(a: Actor, c: Campaign) {
   );
 }
 export async function gallery(c: Campaign) {
-  return getDb().execute<Creative>(sql`select id,kind,prompt,status,reason,fingerprint,created_at,reviewed_at
+  return getDb().execute<Creative>(sql`select id,kind,prompt,platform,post,status,reason,fingerprint,created_at,reviewed_at
     from licensing.creative where campaign_id=${c.id} order by created_at desc`);
 }

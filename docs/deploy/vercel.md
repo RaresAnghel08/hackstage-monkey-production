@@ -21,7 +21,7 @@ The web app (`apps/web`) runs on Vercel with a **Neon** Postgres database from V
 | `DB_ROLE_SECRET` | 32 random bytes, hex (sensitive) |
 | `SCAN_VAULT_SECRET` | 32 random bytes, hex (sensitive) |
 | `SIMULATED_VERIFICATION`, `SIMULATED_PAYMENT`, `FICTIONAL_ONLY` | `true` for the Hackstage demo |
-| `GENERATION_PROVIDER` | `mock` (or `fal` with `FAL_KEY`) |
+| `GENERATION_PROVIDER` | `mock`, `fal` with `FAL_KEY`, or `higgsfield-heygen` with `HF_KEY` (`KEY_ID:KEY_SECRET`) and `HEYGEN_API_KEY` (ADR-0015). Optional `HEYGEN_VOICE_ID`. Mark keys as sensitive. |
 
 ## Caveats
 

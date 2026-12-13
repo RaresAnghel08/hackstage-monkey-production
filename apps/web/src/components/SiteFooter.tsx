@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Logo } from "./Logo";
 
 const LINKS = [
   { label: "Marketplace", href: "/marketplace" },
@@ -12,7 +13,10 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="footer-top">
         <div className="footer-brand">
-          <span className="wordmark">Statueto</span>
+          <span className="wordmark">
+            <Logo />
+            Statueto
+          </span>
           <p className="footer-tagline">Licensed faces for AI-generated ads. Consent first.</p>
         </div>
         <nav className="footer-nav" aria-label="Footer">

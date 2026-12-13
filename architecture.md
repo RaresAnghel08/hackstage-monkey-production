@@ -247,7 +247,7 @@ The approved references in the identity package are the portable source; provide
 | `SIMULATED_PAYMENT` | `true` | Ledger entries are created; no money moves. |
 | `FICTIONAL_ONLY` | `true` | Rejects any capture or package with `identity_kind = real_creator`. Required for Hackstage. |
 | `DEMO_CONSENT_MODE` | `false` | Allows a `real_creator` capture only with a recorded, scoped, expiring consent and the organizers' Article 9.2 exception; withdrawal or expiry erases everything (ADR capture-0004). Only for the Hackstage juror scan. |
-| `GENERATION_PROVIDER` | `mock` | `mock` returns fixture media; `higgsfield-soul2` calls the provider. |
+| `GENERATION_PROVIDER` | `mock` | `mock` returns fixture media; `higgsfield-soul2` calls the provider (capture self-test); in the web app `higgsfield-heygen` sends stills to Higgsfield Soul 2 and presenter clips to HeyGen (ADR-0015), `fal` uses fal.ai. |
 
 Production refuses to start with any `SIMULATED_*` flag enabled.
 
@@ -278,6 +278,7 @@ ADRs live in `docs/adr/` using the template there. Accepted decisions summarized
 | 0009 | Three-photo face capture in the browser (front, left and right at 45–60°) on MediaPipe Face Landmarker, glasses as a dismissible hint | Accepted |
 | 0010 | Progressive onboarding: sign-up is the only wall; milestones (capture, publish, request, commercial) gate actions; private profile pages | Accepted |
 | 0014 | Neon on Vercel with app-managed sign-in instead of Supabase Auth (supersedes the auth part of 0008) | Accepted |
+| 0015 | Social campaign drafts: platform presets, Higgsfield stills, HeyGen presenter clips deleted at the provider after download, guarded scripts | Accepted |
 
 Capture-specific ADRs (reconstruction backend, capture modality, quality thresholds) are owned by the capture module and live in `docs/adr/` with the `capture-` prefix.
 
