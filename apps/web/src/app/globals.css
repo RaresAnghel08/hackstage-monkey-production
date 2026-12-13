@@ -130,6 +130,11 @@ ol {
 }
 
 /* Header controls run a size up from the default buttons. */
+.site-header .wordmark {
+  gap: 10px;
+  font-size: 26px;
+}
+
 .site-header .site-nav {
   font-size: 17px;
 }

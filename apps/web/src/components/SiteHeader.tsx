@@ -13,7 +13,7 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <Link className="wordmark" href="/" aria-label="Statueto home">
-        <Logo />
+        <Logo size={34} />
         Statueto
       </Link>
       <nav className="site-nav" aria-label="Primary">

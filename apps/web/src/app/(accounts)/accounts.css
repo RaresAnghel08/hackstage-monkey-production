@@ -471,6 +471,11 @@
 .deal-terms { padding: 16px; background: var(--acct-tint, var(--surface-stone)); border-radius: var(--radius-card-sm); font-size: 14px; line-height: 1.6; }
 .deal-file { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 220px),1fr)); gap: 20px; padding: 24px 0; border-top: 1px solid var(--line); }
 .deal-file img, .deal-file video { width: 100%; border-radius: var(--radius-card); }
-.deal-post { display: grid; gap: 8px; }
+.deal-post { display: grid; gap: 8px; padding: 16px; border-radius: var(--radius-card); background: var(--surface-stone); }
 .deal-post p { margin: 0; white-space: pre-line; }
+.deal-post-label { font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-soft); }
+.deal-post-label:not(:first-child) { margin-top: 6px !important; }
+.deal-post-tags { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.deal-post-tags li { padding: 6px 14px; border-radius: 999px; background: var(--bg, #fff); font-size: 14px; line-height: 20px; }
+.deal-post .btn { justify-self: start; }
 .deals .btn, .deal-publish .btn { white-space: normal; height: auto; min-height: 40px; }
