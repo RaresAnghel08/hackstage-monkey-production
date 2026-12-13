@@ -8,11 +8,19 @@ export function Hero() {
         <br />
         content materials.
       </h1>
-      <p className="hero-lede">
-        Use real human faces as models for your generated ads and UGC. Every face in Statueto
-        belongs to a person who opted in, set the terms and approves the final file before it
-        ships.
-      </p>
+      <div className="hero-lede">
+        <p className="hero-eyebrow">Consent-first likeness licensing</p>
+        <p className="hero-statement">
+          Statueto connects brands with <em>real people who license their own faces</em> for
+          AI-generated ads. Creators set the terms and approve every final file. Brands receive a
+          verifiable license behind every frame.
+        </p>
+        <ul className="hero-points" aria-label="What every face includes">
+          <li>Verified opt-in</li>
+          <li>Scoped license</li>
+          <li>QR proof on every ad</li>
+        </ul>
+      </div>
       <div className="hero-actions">
         <Link className="btn btn-solid btn-lg" href="/become-a-model">
           Become a model

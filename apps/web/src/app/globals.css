@@ -126,7 +126,18 @@ ol {
 
 .site-actions {
   display: flex;
-  gap: 10px;
+  gap: 12px;
+}
+
+/* Header controls run a size up from the default buttons. */
+.site-header .site-nav {
+  font-size: 17px;
+}
+
+.site-header .site-actions .btn {
+  height: 52px;
+  padding: 0 30px;
+  font-size: 16px;
 }
 
 .btn {
@@ -187,10 +198,48 @@ ol {
 
 .hero-lede {
   grid-area: lede;
-  max-width: 560px;
-  font-size: clamp(15px, 1.2vw, 18px);
-  line-height: 1.5;
+  display: grid;
+  gap: 18px;
+  max-width: 640px;
+}
+
+.hero-eyebrow {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.hero-statement {
+  font-weight: 300;
+  font-size: clamp(22px, 2.15vw, 34px);
+  line-height: 1.28;
+  letter-spacing: -0.015em;
   color: var(--ink);
+}
+
+.hero-statement em {
+  font-style: normal;
+  font-weight: 400;
+}
+
+.hero-points {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hero-points li {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: var(--surface-stone);
+  font-size: 14px;
+  line-height: 20px;
 }
 
 .hero-actions {
@@ -381,6 +430,103 @@ ol {
 .card p {
   font-size: 14px;
   color: var(--ink-soft);
+}
+
+/* Consent cards: a drop-down with the essentials opens on hover or keyboard focus. */
+.promise-grid {
+  align-items: start;
+}
+
+.promise-card:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.promise-more {
+  margin-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.card .promise-more-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+
+.promise-more-label svg {
+  transition: transform 0.2s ease-out;
+}
+
+.promise-more-panel {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.25s ease-out, opacity 0.2s ease-out;
+}
+
+.promise-more-panel > ul {
+  display: grid;
+  gap: 8px;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.promise-more-panel li {
+  position: relative;
+  padding-left: 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink-soft);
+}
+
+.promise-more-panel li::before {
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 0.6em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.promise-more-panel li:first-child {
+  margin-top: 12px;
+}
+
+.promise-card:is(:hover, :focus-within) .promise-more-panel {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.promise-card:is(:hover, :focus-within) .promise-more-label svg {
+  transform: rotate(180deg);
+}
+
+/* Touch screens cannot hover: show the essentials open. */
+@media (hover: none) {
+  .promise-more-panel {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+
+  .promise-more-label svg {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promise-more-panel,
+  .promise-more-label svg {
+    transition: none;
+  }
 }
 
 /* Face model cards */
