@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon, type IconName } from "@/components/Icon";
+import { Logo } from "@/components/Logo";
 import type { OnboardingState, Step } from "@/server/accounts/onboarding";
 import { SignOut } from "./forms";
 
@@ -8,7 +9,7 @@ type Area = "/creator" | "/business";
 export function Bar({ signedIn, area, current }: { signedIn: boolean; area?: Area; current?: "home" | "profile" }) {
   return (
     <header className="acct-bar">
-      <Link href="/" className="brand">Statueto</Link>
+      <Link href="/" className="brand" aria-label="Statueto home"><Logo size={24} />Statueto</Link>
       {signedIn ? (
         <nav className="acct-nav" aria-label="Account">
           {area ? (

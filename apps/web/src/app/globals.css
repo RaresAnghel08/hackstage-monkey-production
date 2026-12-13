@@ -102,6 +102,9 @@ ol {
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 700;
   font-size: 22px;
   letter-spacing: -0.045em;
@@ -127,6 +130,11 @@ ol {
 }
 
 /* Header controls run a size up from the default buttons. */
+.site-header .wordmark {
+  gap: 10px;
+  font-size: 26px;
+}
+
 .site-header .site-nav {
   font-size: 17px;
 }

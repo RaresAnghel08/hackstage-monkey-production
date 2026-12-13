@@ -1,4 +1,4 @@
-import { provider } from "@generation";
+import { provider, providerLabel } from "@generation";
 import Link from "next/link";
 import { flags } from "@/lib/flags";
 import { listWorkspaceMembers, loadBrand } from "@/server/accounts/service";
@@ -64,7 +64,7 @@ export default async function BusinessProfile() {
 
             <section className="acct-panel" aria-labelledby="generation">
               <h2 id="generation">Campaign generation</h2>
-              {provider()==="mock" ? <p><SimulatedChip /> Local stills and motion previews</p> : <p>{provider()==="fal" ? "fal.ai · FLUX Kontext and Kling 2.1" : "Provider unavailable"}</p>}
+              {provider()==="mock" ? <p><SimulatedChip /> Local stills and motion previews</p> : <p>{providerLabel(provider())}</p>}
               <p className="muted">Company name and CUI lock after verification. Changing advertisers blocks campaigns for the previous advertiser. Existing agreements keep the original terms.</p>
               <Link href="/business#campaigns">View campaigns</Link>
             </section>

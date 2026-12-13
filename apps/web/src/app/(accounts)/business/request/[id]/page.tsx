@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { agreement, formats, products, scenes } from "@policy";
-import { provider } from "@generation";
+import { provider, providerLabel } from "@generation";
 import { listings } from "@/server/licensing/store";
 import { requireAccount } from "@/server/accounts/session";
 import { loadBrand } from "@/server/accounts/service";
@@ -58,7 +58,7 @@ export default async function Request({ params }: { params: Promise<{ id: string
                     <SimulatedChip /> Local previews only
                   </>
                 ) : (
-                  "fal.ai · FLUX Kontext images and Kling 2.1 videos. The portrait and scene prompt go to fal.ai."
+                  providerLabel(engine)
                 )}
               </p>
               <p className="deal-terms">{agreement}</p>

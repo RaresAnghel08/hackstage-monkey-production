@@ -16,7 +16,7 @@ import {
   formats,
   products,
 } from "@policy";
-import { generate, portrait, provider } from "@generation";
+import { SCRIPT_MAX_CHARS, STUDIO, checkScript, generate, plan, platformsFor, portrait, provider } from "@generation";
 import { actor, campaigns, listings, matches, type Actor, type Executor, type Terms } from "./store";
 import { getDb } from "../db/client";
 import { flags } from "@/lib/flags";
@@ -178,23 +178,50 @@ export async function change(_: unknown, data: FormData) {
           check(!a.creator && a.member.role === "owner" && c.terms.provider === provider());
           const kind = choice(["image", "video"], field("kind"));
           check(c.terms.format === "both" || kind === c.terms.format);
-          const prompt =
-            c.terms.scene +
-            " featuring the same adult fictional model for " +
-            c.terms.product +
-            ". Neutral expression, fully clothed, no text, claims or endorsements.";
+          // ADR 0015: a creative targets one social platform; the plan sets ratio, prompt and post copy.
+          const target = choice(
+            platformsFor(c.terms.format, c.terms.channel)
+              .filter((p) => p.kind === kind)
+              .map((p) => p.id),
+            field("platform"),
+          );
+          const post = plan(c.terms, target);
+          let script: string | null = null;
+          if (kind === "video" && c.terms.provider === STUDIO) {
+            const typed = field("script");
+            check(typed.length <= SCRIPT_MAX_CHARS, `Keep the script under ${SCRIPT_MAX_CHARS} characters.`);
+            script = typed.replace(/\s+/g, " ") || post.script;
+            const problems = checkScript(script ?? "", post.platform, c.terms);
+            check(!problems.length, problems.join(". ") + ".");
+          }
+          const prompt = post.prompt;
+          const copy = { ...post.copy, script };
           const file = "drf_" + ulid();
           await tx.execute(
             sql`update licensing.creative set status='failed' where campaign_id=${id} and status='processing' and created_at<now()-interval '6 minutes'`,
           );
           const rows = await tx.execute(
-            sql`insert into licensing.creative(id,campaign_id,kind,prompt,status) values(${file},${id},${kind},${prompt},'processing') on conflict do nothing returning id`,
+            sql`insert into licensing.creative(id,campaign_id,kind,prompt,platform,post,status)
+              values(${file},${id},${kind},${prompt},${target},${JSON.stringify(copy)}::jsonb,'processing') on conflict do nothing returning id`,
           );
           check(rows.length, "A render is already running.");
           const [listing] = await listings(c.listing_id, tx);
           check(listing);
           await audit(tx, a, "generation.started", file);
-          return { file, kind, prompt, portrait: listing.portrait, engine: c.terms.provider };
+          return {
+            file,
+            kind,
+            prompt,
+            portrait: listing.portrait,
+            engine: c.terms.provider,
+            options: {
+              platform: target,
+              script: script ?? undefined,
+              title: c.terms.title,
+              requestId: file,
+              brief: c.terms,
+            },
+          };
         }
         const file = field("file");
         const submit = op === "submit";
@@ -212,8 +239,12 @@ export async function change(_: unknown, data: FormData) {
         await audit(tx, a, "draft." + status, file, field("hash"));
       });
       if (job) {
-        const bytes = await generate(Buffer.from(job.portrait, "base64"), job.kind, job.prompt, job.engine).catch(
-          () => null,
+        const bytes = await generate(Buffer.from(job.portrait, "base64"), job.kind, job.prompt, job.engine, job.options).catch(
+          (error: unknown) => {
+            // Provider errors carry no portrait or key; keep them for the server log only.
+            console.error("generation failed", job.file, error instanceof Error ? error.message : error);
+            return null;
+          },
         );
         const saved = await db.transaction(async (tx) => {
           const [c] = await campaigns(a, id, tx, true);

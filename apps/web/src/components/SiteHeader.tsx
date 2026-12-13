@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Logo } from "./Logo";
 
 const LINKS = [
   { label: "Marketplace", href: "/marketplace" },
@@ -12,6 +13,7 @@ export function SiteHeader() {
   return (
     <header className="site-header">
       <Link className="wordmark" href="/" aria-label="Statueto home">
+        <Logo size={34} />
         Statueto
       </Link>
       <nav className="site-nav" aria-label="Primary">
